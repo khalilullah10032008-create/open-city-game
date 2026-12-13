@@ -8,8 +8,8 @@ scene.fog = new THREE.Fog(0x9bb9ca, 75, 260);
 const camera = new THREE.PerspectiveCamera(65, innerWidth / innerHeight, 0.1, 500);
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setSize(innerWidth, innerHeight);
-renderer.setPixelRatio(Math.min(devicePixelRatio, 1.7));
-renderer.shadowMap.enabled = true;
+renderer.setPixelRatio(Math.min(devicePixelRatio, 1.15));
+renderer.shadowMap.enabled = false; // Disable expensive real-time shadows for smoother gameplay
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -37,7 +37,22 @@ for(let i=-4;i<=4;i++){
   const road2=box(300,.08,12,roadMat,0,.025,p,false);
   box(1.2,.025,300,sidewalkMat,p-6.6,.04,0,false); box(1.2,.025,300,sidewalkMat,p+6.6,.04,0,false);
   box(300,.025,1.2,sidewalkMat,0,.045,p-6.6,false); box(300,.025,1.2,sidewalkMat,0,.045,p+6.6,false);
-  for(let n=-9;n<=9;n++){box(.16,.035,3.2,lineMat,p,.09,n*15,false);box(3.2,.035,.16,lineMat,n*15,.09,p,false);}
+  // Road markings are added below as instanced meshes to reduce draw calls.
+}
+// Draw all road dashes with only two GPU draw calls instead of hundreds.
+{
+  const dashGeo=new THREE.BoxGeometry(.16,.035,3.2);
+  const dashMat=lineMat;
+  const vertical=[],horizontal=[];
+  for(let i=-4;i<=4;i++)for(let n=-9;n<=9;n++){
+    const p=i*30;
+    vertical.push(new THREE.Matrix4().makeTranslation(p,.09,n*15));
+    horizontal.push(new THREE.Matrix4().makeRotationY(Math.PI/2).setPosition(n*15,.09,p));
+  }
+  const v=new THREE.InstancedMesh(dashGeo,dashMat,vertical.length);
+  vertical.forEach((m,i)=>v.setMatrixAt(i,m));scene.add(v);
+  const h=new THREE.InstancedMesh(dashGeo,dashMat,horizontal.length);
+  horizontal.forEach((m,i)=>h.setMatrixAt(i,m));scene.add(h);
 }
 const rng=(a,b)=>a+Math.random()*(b-a);
 for(let x=-4;x<=4;x++)for(let z=-4;z<=4;z++){
@@ -56,7 +71,7 @@ for(let x=-4;x<=4;x++)for(let z=-4;z<=4;z++){
   }
 }
 // Street trees and simple lamps
-for(let x=-4;x<=4;x++)for(let z=-4;z<=4;z++)for(const side of [-1,1]){
+for(let x=-4;x<=4;x++)for(let z=-4;z<=4;z++)for(const side of [-1]){
   const tx=x*30+side*7.5,tz=z*30+7.5;
   const trunk=new THREE.Mesh(new THREE.CylinderGeometry(.18,.25,2.4,7),mat(0x59452f));trunk.position.set(tx,1.2,tz);trunk.castShadow=true;scene.add(trunk);
   const crown=new THREE.Mesh(new THREE.SphereGeometry(1.65,9,7),mat(0x416b4c));crown.position.set(tx,3.1,tz);crown.castShadow=true;scene.add(crown);addCollider(tx,tz,.62,.62);
@@ -118,13 +133,13 @@ function makeTrafficCar(color){
   scene.add(vehicle);
   return vehicle;
 }
-for(let i=0;i<14;i++){
-  const horizontal=i<7;
-  const roadIndex=(i%7)-3;
+for(let i=0;i<8;i++){
+  const horizontal=i<4;
+  const roadIndex=(i%4)-2;
   const vehicle=makeTrafficCar(trafficPaint[i%trafficPaint.length]);
   const lane=(i%2===0? -2.35:2.35);
   const direction=i%2===0?1:-1;
-  const start=-132+(i%7)*39;
+  const start=-120+(i%4)*65;
   if(horizontal){
     vehicle.position.set(start,0,roadIndex*30+lane);
     vehicle.rotation.y=direction>0?Math.PI/2:-Math.PI/2;
