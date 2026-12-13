@@ -42,7 +42,8 @@ for(let i=-4;i<=4;i++){
 const rng=(a,b)=>a+Math.random()*(b-a);
 for(let x=-4;x<=4;x++)for(let z=-4;z<=4;z++){
   if(!(x===0&&z===0)){
-    const bx=x*30+rng(-3,3),bz=z*30+rng(-3,3),w=rng(11,16),d=rng(11,16),h=rng(8,29);
+    // Place each building in the middle of its city block, safely between roads.
+    const bx=x*30+15+rng(-1.2,1.2),bz=z*30+15+rng(-1.2,1.2),w=rng(10,13),d=rng(10,13),h=rng(8,29);
     const b=box(w,h,d,buildingMats[Math.floor(Math.random()*buildingMats.length)],bx,h/2,bz);addCollider(bx,bz,w/2+.45,d/2+.45);
     // window bands on the street-facing sides
     const floors=Math.max(2,Math.floor(h/3.2));
@@ -56,7 +57,7 @@ for(let x=-4;x<=4;x++)for(let z=-4;z<=4;z++){
 }
 // Street trees and simple lamps
 for(let x=-4;x<=4;x++)for(let z=-4;z<=4;z++)for(const side of [-1,1]){
-  const tx=x*30+side*9,tz=z*30+9;
+  const tx=x*30+side*7.5,tz=z*30+7.5;
   const trunk=new THREE.Mesh(new THREE.CylinderGeometry(.18,.25,2.4,7),mat(0x59452f));trunk.position.set(tx,1.2,tz);trunk.castShadow=true;scene.add(trunk);
   const crown=new THREE.Mesh(new THREE.SphereGeometry(1.65,9,7),mat(0x416b4c));crown.position.set(tx,3.1,tz);crown.castShadow=true;scene.add(crown);addCollider(tx,tz,.62,.62);
 }
@@ -100,6 +101,40 @@ for(const x of [-1,1])for(const z of [-1.35,1.35]){const wheel=new THREE.Mesh(ne
 for(const x of [-.72,.72]){const light=new THREE.Mesh(new THREE.BoxGeometry(.35,.18,.06),mat(0xffe9b0));light.position.set(x,.92,-2.13);car.add(light);}
 car.rotation.y=0;
 
+// Moving city traffic. Cars stay inside the road grid and loop around the map.
+const trafficCars=[];
+const trafficPaint=[0x2f6b8a,0xd7d0bd,0x27634c,0xb58a32,0x555b66,0x8b3e32];
+function makeTrafficCar(color){
+  const vehicle=new THREE.Group();
+  const paint=mat(color,.48);
+  const base=new THREE.Mesh(new THREE.BoxGeometry(1.75,.58,3.25),paint);
+  base.position.y=.68;base.castShadow=true;vehicle.add(base);
+  const top=new THREE.Mesh(new THREE.BoxGeometry(1.42,.68,1.55),glassMat);
+  top.position.set(0,1.25,-.12);top.castShadow=true;vehicle.add(top);
+  for(const wx of [-1,1])for(const wz of [-1,1]){
+    const tire=new THREE.Mesh(new THREE.CylinderGeometry(.31,.31,.2,12),rubber);
+    tire.rotation.z=Math.PI/2;tire.position.set(wx*.89,.38,wz*1.02);vehicle.add(tire);
+  }
+  scene.add(vehicle);
+  return vehicle;
+}
+for(let i=0;i<14;i++){
+  const horizontal=i<7;
+  const roadIndex=(i%7)-3;
+  const vehicle=makeTrafficCar(trafficPaint[i%trafficPaint.length]);
+  const lane=(i%2===0? -2.35:2.35);
+  const direction=i%2===0?1:-1;
+  const start=-132+(i%7)*39;
+  if(horizontal){
+    vehicle.position.set(start,0,roadIndex*30+lane);
+    vehicle.rotation.y=direction>0?Math.PI/2:-Math.PI/2;
+  }else{
+    vehicle.position.set(roadIndex*30+lane,0,start);
+    vehicle.rotation.y=direction>0?0:Math.PI;
+  }
+  trafficCars.push({vehicle,horizontal,direction,speed:5.5+(i%4)*1.1});
+}
+
 const keys={};let driving=false,firstPerson=false,heading=0,carSpeed=0,camYaw=0,camPitch=.22,dragging=false,lastX=0,lastY=0;
 const toast=document.querySelector('#toast'),mode=document.querySelector('#mode'),speedEl=document.querySelector('#speed'),crosshair=document.querySelector('#crosshair');
 let toastTimer;function notify(s){toast.textContent=s;toast.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>toast.classList.remove('show'),1900);}
@@ -110,6 +145,18 @@ renderer.domElement.addEventListener('pointerup',()=>dragging=false);
 renderer.domElement.addEventListener('pointermove',e=>{if(!dragging)return;camYaw-=(e.clientX-lastX)*.005;camPitch=THREE.MathUtils.clamp(camPitch+(e.clientY-lastY)*.003,-.15,1.05);lastX=e.clientX;lastY=e.clientY;});
 const clock=new THREE.Clock();const forward=new THREE.Vector3(),desiredCam=new THREE.Vector3();
 function animate(){requestAnimationFrame(animate);const dt=Math.min(clock.getDelta(),.04);
+ // Advance traffic along the road lanes and wrap cars at the city edge.
+ for(const t of trafficCars){
+   if(t.horizontal){
+     t.vehicle.position.x+=t.direction*t.speed*dt;
+     if(t.vehicle.position.x>145)t.vehicle.position.x=-145;
+     if(t.vehicle.position.x< -145)t.vehicle.position.x=145;
+   }else{
+     t.vehicle.position.z+=t.direction*t.speed*dt;
+     if(t.vehicle.position.z>145)t.vehicle.position.z=-145;
+     if(t.vehicle.position.z< -145)t.vehicle.position.z=145;
+   }
+ }
  if(driving){const accel=(keys.KeyW?1:0)-(keys.KeyS?1:0);carSpeed=THREE.MathUtils.damp(carSpeed,accel*(keys.ShiftLeft?25:17),2.3,dt);if(!keys.KeyW&&!keys.KeyS)carSpeed=THREE.MathUtils.damp(carSpeed,0,1.5,dt);const steer=(keys.KeyA?1:0)-(keys.KeyD?1:0);car.rotation.y+=steer*dt*carSpeed*.035;const carDx=-Math.sin(car.rotation.y)*carSpeed*dt,carDz=-Math.cos(car.rotation.y)*carSpeed*dt;const beforeX=car.position.x,beforeZ=car.position.z;moveWithCollision(car,carDx,carDz,1.35);if(car.position.x===beforeX&&car.position.z===beforeZ)carSpeed=0;player.position.copy(car.position);}
  else{const move=new THREE.Vector3((keys.KeyD?1:0)-(keys.KeyA?1:0),0,(keys.KeyS?1:0)-(keys.KeyW?1:0));playerMoving=move.lengthSq()>0;if(playerMoving){move.normalize().applyAxisAngle(new THREE.Vector3(0,1,0),camYaw);const velocity=keys.ShiftLeft?8.5:4.7;const step=move.clone().multiplyScalar(velocity*dt);moveWithCollision(player,step.x,step.z,.48);heading=Math.atan2(-move.x,-move.z);player.rotation.y=THREE.MathUtils.damp(player.rotation.y,heading,12,dt);}const gait=keys.ShiftLeft?11:8;walkPhase+=dt*gait*(playerMoving?1:0);const swing=playerMoving?Math.sin(walkPhase)*.62:0;legs[0].rotation.x=swing;legs[1].rotation.x=-swing;arms[0].rotation.x=-swing*.8;arms[1].rotation.x=swing*.8;player.position.y=playerMoving?Math.abs(Math.sin(walkPhase*2))*.045:0;torso.rotation.z=playerMoving?Math.sin(walkPhase)*.025:0;headGroup.rotation.y=THREE.MathUtils.damp(headGroup.rotation.y,0,5,dt);}
  const target=driving?car.position:player.position.clone().add(new THREE.Vector3(0,1.5,0));
