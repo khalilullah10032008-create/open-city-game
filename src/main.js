@@ -55,6 +55,7 @@ for(let i=-4;i<=4;i++){
   horizontal.forEach((m,i)=>h.setMatrixAt(i,m));scene.add(h);
 }
 const rng=(a,b)=>a+Math.random()*(b-a);
+const windowMatrices=[];
 for(let x=-4;x<=4;x++)for(let z=-4;z<=4;z++){
   if(!(x===0&&z===0)){
     // Place each building in the middle of its city block, safely between roads.
@@ -64,14 +65,20 @@ for(let x=-4;x<=4;x++)for(let z=-4;z<=4;z++){
     const floors=Math.max(2,Math.floor(h/3.2));
     for(let f=0;f<floors;f++){
       const y=2+f*3.1;if(y>h-1)continue;
-      for(let wx=-1;wx<=1;wx++){const win=box(1.45,1.15,.08,glassMat,bx+wx*w*.27,y,bz+d/2+.05,false);win.castShadow=false;}
+      for(let wx=-1;wx<=1;wx++){windowMatrices.push(new THREE.Matrix4().makeTranslation(bx+wx*w*.27,y,bz+d/2+.05));}
     }
     if(h>18){box(w*.45,.7,d*.45,mat(0x77756c),bx,h+.35,bz,false);}
     if(Math.abs(x)<=2&&Math.abs(z)<=2){const shopY=1.45;box(w*.78,.16,.8,mat([0x9b4e32,0x315b55,0x9a783d][(x-z+6)%3]),bx,shopY+1.25,bz+d/2+.48,false);box(w*.72,1.65,.12,mat(0x77736a),bx,shopY,bz+d/2+.12,false);for(let k=-2;k<=2;k++)box(.035,1.5,.035,mat(0xaaa18f),bx+k*w*.13,shopY,bz+d/2+.045,false);}
   }
 }
+// Render all building windows in one instanced draw call.
+if(windowMatrices.length){
+  const windowMesh=new THREE.InstancedMesh(new THREE.BoxGeometry(1.45,1.15,.08),glassMat,windowMatrices.length);
+  windowMatrices.forEach((matrix,index)=>windowMesh.setMatrixAt(index,matrix));
+  scene.add(windowMesh);
+}
 // Street trees and simple lamps
-for(let x=-4;x<=4;x++)for(let z=-4;z<=4;z++)for(const side of [-1]){
+for(let x=-4;x<=4;x+=2)for(let z=-4;z<=4;z+=2)for(const side of [-1]){
   const tx=x*30+side*7.5,tz=z*30+7.5;
   const trunk=new THREE.Mesh(new THREE.CylinderGeometry(.18,.25,2.4,7),mat(0x59452f));trunk.position.set(tx,1.2,tz);trunk.castShadow=true;scene.add(trunk);
   const crown=new THREE.Mesh(new THREE.SphereGeometry(1.65,9,7),mat(0x416b4c));crown.position.set(tx,3.1,tz);crown.castShadow=true;scene.add(crown);addCollider(tx,tz,.62,.62);
