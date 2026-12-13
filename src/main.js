@@ -157,6 +157,38 @@ for(let i=0;i<8;i++){
   trafficCars.push({vehicle,horizontal,direction,speed:5.5+(i%4)*1.1});
 }
 
+
+// Pedestrians: lightweight low-poly people walking along the pavements.
+const pedestrians=[];
+const pedestrianClothes=[0x315f82,0x8b4938,0x526b48,0x6d557f,0xb28a42,0x39434b];
+function makePedestrian(index){
+  const person=new THREE.Group();
+  const clothes=mat(pedestrianClothes[index%pedestrianClothes.length]);
+  const trousers=mat(index%2?0x303943:0x4c4b43);
+  const head=sphere(person,new THREE.SphereGeometry(.19,10,8),skin,0,1.55,0);
+  sphere(person,new THREE.CapsuleGeometry(.22,.48,3,7),clothes,0,1.02,0);
+  const leftLeg=new THREE.Group(),rightLeg=new THREE.Group();
+  leftLeg.position.set(-.11,.76,0);rightLeg.position.set(.11,.76,0);
+  person.add(leftLeg,rightLeg);
+  sphere(leftLeg,new THREE.CapsuleGeometry(.075,.48,3,6),trousers,0,-.27,0);
+  sphere(rightLeg,new THREE.CapsuleGeometry(.075,.48,3,6),trousers,0,-.27,0);
+  const leftArm=new THREE.Group(),rightArm=new THREE.Group();
+  leftArm.position.set(-.27,1.2,0);rightArm.position.set(.27,1.2,0);
+  person.add(leftArm,rightArm);
+  sphere(leftArm,new THREE.CapsuleGeometry(.065,.38,3,6),clothes,0,-.22,0);
+  sphere(rightArm,new THREE.CapsuleGeometry(.065,.38,3,6),clothes,0,-.22,0);
+  scene.add(person);
+  const lane=index%2===0?1:-1;
+  const road=(Math.floor(index/2)%7-3)*30;
+  const along=index%4<2?'z':'x';
+  const start=-115+(index*29)%230;
+  if(along==='z')person.position.set(road+lane*6.95,0,start);
+  else person.position.set(start,0,road+lane*6.95);
+  person.rotation.y=along==='z'?(lane>0?Math.PI:0):(lane>0?Math.PI/2:-Math.PI/2);
+  pedestrians.push({person,along,direction:index%2===0?1:-1,speed:0.65+(index%4)*.16,phase:index*.8,leftLeg,rightLeg,leftArm,rightArm});
+}
+for(let i=0;i<12;i++)makePedestrian(i);
+
 const keys={};let driving=false,firstPerson=false,heading=0,carSpeed=0,camYaw=0,camPitch=.22,dragging=false,lastX=0,lastY=0;
 const toast=document.querySelector('#toast'),mode=document.querySelector('#mode'),speedEl=document.querySelector('#speed'),crosshair=document.querySelector('#crosshair');
 let toastTimer;function notify(s){toast.textContent=s;toast.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>toast.classList.remove('show'),1900);}
@@ -167,6 +199,23 @@ renderer.domElement.addEventListener('pointerup',()=>dragging=false);
 renderer.domElement.addEventListener('pointermove',e=>{if(!dragging)return;camYaw-=(e.clientX-lastX)*.005;camPitch=THREE.MathUtils.clamp(camPitch+(e.clientY-lastY)*.003,-.15,1.05);lastX=e.clientX;lastY=e.clientY;});
 const clock=new THREE.Clock();const forward=new THREE.Vector3(),desiredCam=new THREE.Vector3();
 function animate(){requestAnimationFrame(animate);const dt=Math.min(clock.getDelta(),.04);
+ // Animate pedestrians along the pavements.
+ for(const p of pedestrians){
+   const distance=p.speed*dt*p.direction;
+   if(p.along==='z'){
+     p.person.position.z+=distance;
+     if(p.person.position.z>145)p.person.position.z=-145;
+     if(p.person.position.z< -145)p.person.position.z=145;
+   }else{
+     p.person.position.x+=distance;
+     if(p.person.position.x>145)p.person.position.x=-145;
+     if(p.person.position.x< -145)p.person.position.x=145;
+   }
+   p.phase+=dt*5;
+   const swing=Math.sin(p.phase)*.42;
+   p.leftLeg.rotation.x=swing;p.rightLeg.rotation.x=-swing;
+   p.leftArm.rotation.x=-swing*.65;p.rightArm.rotation.x=swing*.65;
+ }
  // Advance traffic along the road lanes and wrap cars at the city edge.
  for(const t of trafficCars){
    if(t.horizontal){
