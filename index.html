@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#101820" />
+    <title>OPEN CITY — Prototype</title>
+  </head>
+  <body>
+    <div id="app">
+      <div id="loading"><div class="loader"></div><span>BUILDING THE CITY</span></div>
+      <div id="hud">
+        <div class="brand"><span class="brand-mark">O</span><div><strong>OPEN CITY</strong><small>EARLY ACCESS · PROTOTYPE 0.1</small></div></div>
+        <div class="mission"><span class="live-dot"></span><div><small>FREE ROAM</small><strong>Explore the city</strong></div></div>
+        <div class="top-right"><div class="clock">08:42 <small>AM</small></div><div class="cash">$ 2,500</div></div>
+        <div class="location"><span class="location-pin">◆</span><div><small>CURRENT DISTRICT</small><strong>Downtown</strong></div></div>
+        <div class="speedometer"><div class="speed-value" id="speed">000</div><div class="speed-unit">KM/H</div></div>
+        <div class="crosshair" id="crosshair"></div>
+        <div class="controls">
+          <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> MOVE / DRIVE</span>
+          <span><kbd>SHIFT</kbd> SPRINT</span>
+          <span><kbd>E</kbd> ENTER / EXIT CAR</span>
+          <span><kbd>V</kbd> CHANGE CAMERA</span>
+          <span><kbd>DRAG MOUSE</kbd> LOOK AROUND</span>
+        </div>
+        <div class="mode-label" id="mode">ON FOOT · THIRD PERSON</div>
+      </div>
+      <div id="toast">Welcome to OPEN CITY</div>
+    </div>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
