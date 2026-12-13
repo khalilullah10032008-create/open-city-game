@@ -55,13 +55,36 @@ for(let x=-4;x<=4;x++)for(let z=-4;z<=4;z++)for(const side of [-1,1]){
   const trunk=new THREE.Mesh(new THREE.CylinderGeometry(.18,.25,2.4,7),mat(0x59452f));trunk.position.set(tx,1.2,tz);trunk.castShadow=true;scene.add(trunk);
   const crown=new THREE.Mesh(new THREE.SphereGeometry(1.65,9,7),mat(0x416b4c));crown.position.set(tx,3.1,tz);crown.castShadow=true;scene.add(crown);
 }
-// Player: stylized human placeholder with detailed clothing blocks
+// Player character: layered outfit, face details and articulated limbs
 const player=new THREE.Group();scene.add(player);
-const skin=mat(0xc58e68),shirt=mat(0x263d50),pants=mat(0x20252c),shoe=mat(0x17191d);
-const torso=new THREE.Mesh(new THREE.CapsuleGeometry(.48,.8,4,8),shirt);torso.position.y=1.45;torso.castShadow=true;player.add(torso);
-const head=new THREE.Mesh(new THREE.SphereGeometry(.32,16,12),skin);head.position.y=2.28;head.castShadow=true;player.add(head);
-for(const side of [-1,1]){const leg=new THREE.Mesh(new THREE.BoxGeometry(.28,.8,.34),pants);leg.position.set(side*.22,.55,0);leg.castShadow=true;player.add(leg);const arm=new THREE.Mesh(new THREE.CapsuleGeometry(.13,.65,3,7),shirt);arm.position.set(side*.57,1.48,0);arm.rotation.z=side*-.12;player.add(arm);const foot=new THREE.Mesh(new THREE.BoxGeometry(.3,.16,.48),shoe);foot.position.set(side*.22,.12,-.08);player.add(foot);}
-player.position.set(0,0,8);player.rotation.y=Math.PI; 
+const skin=mat(0xb87955),shirt=mat(0x253b50),jacket=mat(0x344f62),pants=mat(0x202832),shoe=mat(0x111820),hair=mat(0x211b19),white=mat(0xf1eee5),iris=mat(0x354b60);
+const sphere=(parent,geometry,material,x,y,z)=>{const m=new THREE.Mesh(geometry,material);m.position.set(x,y,z);m.castShadow=true;m.receiveShadow=true;parent.add(m);return m;};
+const torso=sphere(player,new THREE.CapsuleGeometry(.39,.72,6,12),jacket,0,1.42,0);
+const chest=sphere(player,new THREE.BoxGeometry(.64,.5,.34),shirt,0,1.48,-.015);
+const neck=sphere(player,new THREE.CylinderGeometry(.13,.15,.2,12),skin,0,1.98,0);
+const headGroup=new THREE.Group();headGroup.position.y=2.18;player.add(headGroup);
+sphere(headGroup,new THREE.SphereGeometry(.29,20,16),skin,0,0,0);
+sphere(headGroup,new THREE.SphereGeometry(.30,18,12,0,Math.PI*2,0,Math.PI*.48),hair,0,.105,.015);
+sphere(headGroup,new THREE.BoxGeometry(.18,.07,.24),hair,0,.22,-.12);
+for(const side of [-1,1]){
+  sphere(headGroup,new THREE.SphereGeometry(.045,10,8),white,side*.105,.025,-.25);
+  sphere(headGroup,new THREE.SphereGeometry(.022,10,8),iris,side*.105,.025,-.289);
+  sphere(headGroup,new THREE.SphereGeometry(.012,8,8),mat(0x10151a),side*.105,.025,-.307);
+  sphere(headGroup,new THREE.SphereGeometry(.055,10,8),skin,side*.292,-.015,0);
+}
+const nose=sphere(headGroup,new THREE.ConeGeometry(.045,.11,8),skin,0,-.025,-.285);nose.rotation.x=-Math.PI/2;
+const hips=sphere(player,new THREE.BoxGeometry(.55,.22,.34),pants,0,.91,0);
+const limb=(parent,x,y,length,width,material)=>{const pivot=new THREE.Group();pivot.position.set(x,y,0);parent.add(pivot);const part=sphere(pivot,new THREE.CapsuleGeometry(width,length,4,10),material,0,-length*.48,0);return pivot;};
+const legs=[],arms=[];
+for(const side of [-1,1]){
+  const leg=limb(player,side*.19,.91,.72,.13,pants);legs.push(leg);
+  sphere(leg,new THREE.BoxGeometry(.27,.15,.43),shoe,0,-.75,-.07);
+  const arm=limb(player,side*.48,1.76,.65,.105,jacket);arm.rotation.z=side*.10;arms.push(arm);
+  sphere(arm,new THREE.SphereGeometry(.115,10,8),skin,0,-.72,0);
+  sphere(player,new THREE.BoxGeometry(.12,.1,.38),mat(0x9a8055),side*.22,.84,-.01);
+}
+player.position.set(0,0,8);player.rotation.y=Math.PI;
+let walkPhase=0,playerMoving=false;
 // Player's parked car
 const car=new THREE.Group();scene.add(car);car.position.set(4,0,4);
 const bodyMat=mat(0x9b302b,.4),dark=mat(0x171c21,.55),rubber=mat(0x101214);
@@ -83,7 +106,7 @@ renderer.domElement.addEventListener('pointermove',e=>{if(!dragging)return;camYa
 const clock=new THREE.Clock();const forward=new THREE.Vector3(),desiredCam=new THREE.Vector3();
 function animate(){requestAnimationFrame(animate);const dt=Math.min(clock.getDelta(),.04);
  if(driving){const accel=(keys.KeyW?1:0)-(keys.KeyS?1:0);carSpeed=THREE.MathUtils.damp(carSpeed,accel*(keys.ShiftLeft?25:17),2.3,dt);if(!keys.KeyW&&!keys.KeyS)carSpeed=THREE.MathUtils.damp(carSpeed,0,1.5,dt);const steer=(keys.KeyA?1:0)-(keys.KeyD?1:0);car.rotation.y+=steer*dt*carSpeed*.035;car.position.x-=Math.sin(car.rotation.y)*carSpeed*dt;car.position.z-=Math.cos(car.rotation.y)*carSpeed*dt;player.position.copy(car.position);}
- else{const move=new THREE.Vector3((keys.KeyD?1:0)-(keys.KeyA?1:0),0,(keys.KeyS?1:0)-(keys.KeyW?1:0));if(move.lengthSq()>0){move.normalize().applyAxisAngle(new THREE.Vector3(0,1,0),camYaw);const velocity=keys.ShiftLeft?10:5.5;player.position.addScaledVector(move,velocity*dt);heading=Math.atan2(-move.x,-move.z);player.rotation.y=THREE.MathUtils.damp(player.rotation.y,heading,12,dt);}}
+ else{const move=new THREE.Vector3((keys.KeyD?1:0)-(keys.KeyA?1:0),0,(keys.KeyS?1:0)-(keys.KeyW?1:0));playerMoving=move.lengthSq()>0;if(playerMoving){move.normalize().applyAxisAngle(new THREE.Vector3(0,1,0),camYaw);const velocity=keys.ShiftLeft?8.5:4.7;player.position.addScaledVector(move,velocity*dt);heading=Math.atan2(-move.x,-move.z);player.rotation.y=THREE.MathUtils.damp(player.rotation.y,heading,12,dt);}const gait=keys.ShiftLeft?11:8;walkPhase+=dt*gait*(playerMoving?1:0);const swing=playerMoving?Math.sin(walkPhase)*.62:0;legs[0].rotation.x=swing;legs[1].rotation.x=-swing;arms[0].rotation.x=-swing*.8;arms[1].rotation.x=swing*.8;player.position.y=playerMoving?Math.abs(Math.sin(walkPhase*2))*.045:0;torso.rotation.z=playerMoving?Math.sin(walkPhase)*.025:0;headGroup.rotation.y=THREE.MathUtils.damp(headGroup.rotation.y,0,5,dt);}
  const target=driving?car.position:player.position.clone().add(new THREE.Vector3(0,1.5,0));
  if(firstPerson){const angle=driving?car.rotation.y:player.rotation.y;camera.position.copy(target).add(new THREE.Vector3(0,driving?1.0:.25,0));camera.position.x-=Math.sin(angle+camYaw)*.2;camera.position.z-=Math.cos(angle+camYaw)*.2;camera.rotation.set(-camPitch,angle+camYaw,0,'YXZ');}
  else{const dist=driving?9:7;desiredCam.set(Math.sin(camYaw)*dist,2.5+camPitch*4,Math.cos(camYaw)*dist).add(target);camera.position.lerp(desiredCam,1-Math.exp(-5*dt));camera.lookAt(target);}
