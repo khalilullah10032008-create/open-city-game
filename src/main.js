@@ -123,30 +123,48 @@ for(const x of [-1,1])for(const z of [-1.35,1.35]){const wheel=new THREE.Mesh(ne
 for(const x of [-.72,.72]){const light=new THREE.Mesh(new THREE.BoxGeometry(.35,.18,.06),mat(0xffe9b0));light.position.set(x,.92,-2.13);car.add(light);}
 car.rotation.y=0;
 
-// Moving city traffic. Cars stay inside the road grid and loop around the map.
+// Mixed city traffic: sedans, vans, buses and motorcycles share the road lanes.
 const trafficCars=[];
-const trafficPaint=[0x2f6b8a,0xd7d0bd,0x27634c,0xb58a32,0x555b66,0x8b3e32];
-function makeTrafficCar(color){
+const trafficPaint=[0x2f6b8a,0xd7d0bd,0x27634c,0xb58a32,0x555b66,0x8b3e32,0x3d7890,0xc4c0b5];
+function makeTrafficVehicle(type,color){
   const vehicle=new THREE.Group();
   const paint=mat(color,.48);
-  const base=new THREE.Mesh(new THREE.BoxGeometry(1.75,.58,3.25),paint);
-  base.position.y=.68;base.castShadow=true;vehicle.add(base);
-  const top=new THREE.Mesh(new THREE.BoxGeometry(1.42,.68,1.55),glassMat);
-  top.position.set(0,1.25,-.12);top.castShadow=true;vehicle.add(top);
-  for(const wx of [-1,1])for(const wz of [-1,1]){
-    const tire=new THREE.Mesh(new THREE.CylinderGeometry(.31,.31,.2,12),rubber);
-    tire.rotation.z=Math.PI/2;tire.position.set(wx*.89,.38,wz*1.02);vehicle.add(tire);
+  const addPart=(geometry,material,x,y,z)=>{const part=new THREE.Mesh(geometry,material);part.position.set(x,y,z);part.castShadow=true;part.receiveShadow=true;vehicle.add(part);return part;};
+  if(type==='bus'){
+    addPart(new THREE.BoxGeometry(2.25,1.65,6.2),paint,0,1.12,0);
+    addPart(new THREE.BoxGeometry(2.28,.72,5.65),glassMat,0,1.48,-.05);
+    for(let z=-2.35;z<=2.36;z+=.92)for(const x of [-1.14,1.14])addPart(new THREE.BoxGeometry(.035,.48,.62),mat(0xe4e0d2),x,1.48,z);
+  }else if(type==='van'){
+    addPart(new THREE.BoxGeometry(2,1.35,4.25),paint,0,.98,0);
+    addPart(new THREE.BoxGeometry(1.72,.58,1.65),glassMat,0,1.68,-1.02);
+  }else if(type==='motorcycle'){
+    addPart(new THREE.BoxGeometry(.48,.48,1.35),paint,0,.82,0);
+    addPart(new THREE.SphereGeometry(.28,10,8),mat(0x252a30),0,1.18,-.12);
+    for(const z of [-.65,.62]){const wheel=addPart(new THREE.TorusGeometry(.31,.09,7,12),rubber,0,.38,z);wheel.rotation.y=Math.PI/2;}
+  }else{
+    addPart(new THREE.BoxGeometry(1.75,.58,3.25),paint,0,.68,0);
+    addPart(new THREE.BoxGeometry(1.42,.68,1.55),glassMat,0,1.25,-.12);
+  }
+  if(type!=='motorcycle'){
+    const wheelZ=type==='bus'?2.35:type==='van'?1.48:1.02;
+    const wheelX=type==='bus'?1.14:type==='van'?1.02:.89;
+    for(const wx of [-1,1])for(const wz of [-1,1]){
+      const tire=addPart(new THREE.CylinderGeometry(type==='bus'?.38:.31,type==='bus'?.38:.31,.2,12),rubber,wx*wheelX,.38,wz*wheelZ);
+      tire.rotation.z=Math.PI/2;
+    }
   }
   scene.add(vehicle);
   return vehicle;
 }
-for(let i=0;i<8;i++){
-  const horizontal=i<4;
-  const roadIndex=(i%4)-2;
-  const vehicle=makeTrafficCar(trafficPaint[i%trafficPaint.length]);
-  const lane=(i%2===0? -2.35:2.35);
+const trafficTypes=['sedan','van','bus','motorcycle','sedan','van','motorcycle','bus','sedan','van','sedan','motorcycle'];
+for(let i=0;i<12;i++){
+  const horizontal=i<6;
+  const roadIndex=(i%6)-3;
+  const type=trafficTypes[i];
+  const vehicle=makeTrafficVehicle(type,trafficPaint[i%trafficPaint.length]);
+  const lane=(i%2===0?-2.35:2.35);
   const direction=i%2===0?1:-1;
-  const start=-120+(i%4)*65;
+  const start=-120+(i%6)*43;
   if(horizontal){
     vehicle.position.set(start,0,roadIndex*30+lane);
     vehicle.rotation.y=direction>0?Math.PI/2:-Math.PI/2;
@@ -154,7 +172,8 @@ for(let i=0;i<8;i++){
     vehicle.position.set(roadIndex*30+lane,0,start);
     vehicle.rotation.y=direction>0?0:Math.PI;
   }
-  trafficCars.push({vehicle,horizontal,direction,speed:5.5+(i%4)*1.1});
+  const speed=type==='bus'?4.2:type==='motorcycle'?8.2:5.5+(i%4)*1.1;
+  trafficCars.push({vehicle,horizontal,direction,speed});
 }
 
 
