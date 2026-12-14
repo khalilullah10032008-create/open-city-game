@@ -57,6 +57,7 @@ for(let i=-4;i<=4;i++){
 }
 const rng=(a,b)=>a+Math.random()*(b-a);
 const windowMatrices=[];
+const balconySlabMatrices=[],balconyRailMatrices=[],balconySideMatrices=[],roofTrimMatrices=[];
 const shopEntrances=[];
 let mainShop=null;
 for(let x=-4;x<=4;x++)for(let z=-4;z<=4;z++){
@@ -109,6 +110,18 @@ for(let x=-4;x<=4;x++)for(let z=-4;z<=4;z++){
     }
     // Window bands; leave the centre clear for the main shop doorway.
     const floors=Math.max(2,Math.floor(h/3.2));
+    if(!isMainShop){
+      // Repeated balconies and roof edging add depth to otherwise flat facades.
+      for(let f=0;f<Math.min(floors,5);f++){
+        const fy=2+f*3.1;
+        if(fy>h-1)continue;
+        const front=bz+d/2+.52;
+        balconySlabMatrices.push(new THREE.Matrix4().makeTranslation(bx,fy-.68,front));
+        balconyRailMatrices.push(new THREE.Matrix4().makeTranslation(bx,fy-.12,front+.34));
+        for(const side of [-1,1])balconySideMatrices.push(new THREE.Matrix4().makeTranslation(bx+side*1.12,fy-.12,front));
+      }
+      roofTrimMatrices.push(new THREE.Matrix4().makeTranslation(bx,h+.12,bz+d/2));
+    }
     for(let f=0;f<floors;f++){
       const y=2+f*3.1;if(y>h-1)continue;
       for(let wx=-1;wx<=1;wx++){
@@ -119,6 +132,19 @@ for(let x=-4;x<=4;x++)for(let z=-4;z<=4;z++){
     if(h>18){box(w*.45,.7,d*.45,mat(0x77756c),bx,h+.35,bz,false);}
     if(Math.abs(x)<=2&&Math.abs(z)<=2){const shopY=1.45;box(w*.78,.16,.8,mat([0x9b4e32,0x315b55,0x9a783d][(x-z+6)%3]),bx,shopY+1.25,bz+d/2+.48,false);box(w*.72,1.65,.12,mat(0x77736a),bx,shopY,bz+d/2+.12,false);for(let k=-2;k<=2;k++)box(.035,1.5,.035,mat(0xaaa18f),bx+k*w*.13,shopY,bz+d/2+.045,false);}
   }
+}
+// Instanced architectural details keep the city detailed without hundreds of draw calls.
+if(balconySlabMatrices.length){
+  const slabs=new THREE.InstancedMesh(new THREE.BoxGeometry(2.5,.13,.95),mat(0x77746c),balconySlabMatrices.length);
+  balconySlabMatrices.forEach((m,i)=>slabs.setMatrixAt(i,m));scene.add(slabs);
+  const rails=new THREE.InstancedMesh(new THREE.BoxGeometry(2.5,.09,.09),mat(0x4b514f),balconyRailMatrices.length);
+  balconyRailMatrices.forEach((m,i)=>rails.setMatrixAt(i,m));scene.add(rails);
+  const sides=new THREE.InstancedMesh(new THREE.BoxGeometry(.09,.55,.8),mat(0x626763),balconySideMatrices.length);
+  balconySideMatrices.forEach((m,i)=>sides.setMatrixAt(i,m));scene.add(sides);
+}
+if(roofTrimMatrices.length){
+  const trims=new THREE.InstancedMesh(new THREE.BoxGeometry(12,.24,.32),mat(0x766e61),roofTrimMatrices.length);
+  roofTrimMatrices.forEach((m,i)=>trims.setMatrixAt(i,m));scene.add(trims);
 }
 // Render all building windows in one instanced draw call.
 if(windowMatrices.length){
