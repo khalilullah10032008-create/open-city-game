@@ -69,16 +69,16 @@ for(let x=-4;x<=4;x++)for(let z=-4;z<=4;z++){
       mainShop={x:bx,z:bz,w,d,h};
       shopEntrances.push({x:bx,z:bz+d/2+1.25});
       // Build the shop as a real shell with an open doorway, not a solid box.
-      const wall=facadeMaterial,thick=.38,doorWidth=2.25,frontZ=bz+d/2-thick/2;
-      const upperH=Math.max(0,h-2.85);
-      const upper=box(w,upperH,d,wall,bx,2.85+upperH/2,bz);cameraBlockers.push(upper);
-      const leftSide=box(thick,2.85,d,wall,bx-w/2+thick/2,1.425,bz);cameraBlockers.push(leftSide);
-      const rightSide=box(thick,2.85,d,wall,bx+w/2-thick/2,1.425,bz);cameraBlockers.push(rightSide);
-      const backWall=box(w,2.85,thick,wall,bx,1.425,bz-d/2+thick/2);cameraBlockers.push(backWall);
+      const wall=facadeMaterial,thick=.38,doorWidth=2.25,shopWallHeight=4.2,frontZ=bz+d/2-thick/2;
+      const upperH=Math.max(0,h-shopWallHeight);
+      const upper=box(w,upperH,d,wall,bx,shopWallHeight+upperH/2,bz);cameraBlockers.push(upper);
+      const leftSide=box(thick,shopWallHeight,d,wall,bx-w/2+thick/2,shopWallHeight/2,bz);cameraBlockers.push(leftSide);
+      const rightSide=box(thick,shopWallHeight,d,wall,bx+w/2-thick/2,shopWallHeight/2,bz);cameraBlockers.push(rightSide);
+      const backWall=box(w,shopWallHeight,thick,wall,bx,shopWallHeight/2,bz-d/2+thick/2);cameraBlockers.push(backWall);
       const sideWidth=(w-doorWidth)/2;
-      const frontLeft=box(sideWidth,2.85,thick,wall,bx-w/2+sideWidth/2,1.425,frontZ);cameraBlockers.push(frontLeft);
-      const frontRight=box(sideWidth,2.85,thick,wall,bx+w/2-sideWidth/2,1.425,frontZ);cameraBlockers.push(frontRight);
-      const lintel=box(doorWidth,.42,thick,wall,bx,2.64,frontZ);cameraBlockers.push(lintel);
+      const frontLeft=box(sideWidth,shopWallHeight,thick,wall,bx-w/2+sideWidth/2,shopWallHeight/2,frontZ);cameraBlockers.push(frontLeft);
+      const frontRight=box(sideWidth,shopWallHeight,thick,wall,bx+w/2-sideWidth/2,shopWallHeight/2,frontZ);cameraBlockers.push(frontRight);
+      const lintel=box(doorWidth,.42,thick,wall,bx,shopWallHeight-.21,frontZ);cameraBlockers.push(lintel);
       addCollider(bx-w/2+thick/2,bz,thick/2,d/2);
       addCollider(bx+w/2-thick/2,bz,thick/2,d/2);
       addCollider(bx,bz-d/2+thick/2,w/2,thick/2);
@@ -89,20 +89,20 @@ for(let x=-4;x<=4;x++)for(let z=-4;z<=4;z++){
       const frontDoorZ=bz+d/2+.08;
       const doorZ=frontDoorZ;
       const doorFrame=mat(0x493326),doorWood=mat(0x68432d),doorInset=mat(0x80563a),brass=mat(0xc49a50,.35);
-      box(1.95,2.85,.22,doorFrame,bx,1.43,doorZ,false);
-      box(1.58,2.48,.12,doorWood,bx,1.31,doorZ+.13,false);
-      box(.12,2.22,.035,doorInset,bx-.64,1.31,doorZ+.205,false);
-      box(.12,2.22,.035,doorInset,bx+.64,1.31,doorZ+.205,false);
-      box(1.28,.12,.035,doorInset,bx,2.37,doorZ+.205,false);
-      box(.055,.42,.07,brass,bx+.52,1.3,doorZ+.27,false);
+      box(1.95,4.0,.22,doorFrame,bx,2.02,doorZ,false);
+      box(1.58,3.62,.12,doorWood,bx,1.88,doorZ+.13,false);
+      box(.12,3.28,.035,doorInset,bx-.64,1.88,doorZ+.205,false);
+      box(.12,3.28,.035,doorInset,bx+.64,1.88,doorZ+.205,false);
+      box(1.28,.12,.035,doorInset,bx,3.55,doorZ+.205,false);
+      box(.055,.42,.07,brass,bx+.52,1.88,doorZ+.27,false);
       const handle=new THREE.Mesh(new THREE.SphereGeometry(.075,10,8),brass);
-      handle.position.set(bx+.48,1.3,doorZ+.31);scene.add(handle);
+      handle.position.set(bx+.48,1.88,doorZ+.31);scene.add(handle);
       // Warm signboard and a small canopy make the entrance easy to spot.
-      box(4.4,.72,.24,mat(0x315b55),bx,3.25,doorZ+.02,false);
-      box(4.65,.12,1.05,mat(0x9a5738),bx,2.83,doorZ+.48,false);
-      for(let post=-1;post<=1;post+=2)box(.12,.8,.12,doorFrame,bx+post*2.05,2.45,doorZ+.48,false);
-      box(.16,.16,.12,brass,bx-.22,3.26,doorZ+.16,false);
-      box(.16,.16,.12,brass,bx+.22,3.26,doorZ+.16,false);
+      box(4.4,.72,.24,mat(0x315b55),bx,4.55,doorZ+.02,false);
+      box(4.65,.12,1.05,mat(0x9a5738),bx,4.13,doorZ+.48,false);
+      for(let post=-1;post<=1;post+=2)box(.12,.8,.12,doorFrame,bx+post*2.05,3.75,doorZ+.48,false);
+      box(.16,.16,.12,brass,bx-.22,4.56,doorZ+.16,false);
+      box(.16,.16,.12,brass,bx+.22,4.56,doorZ+.16,false);
     }
     else{
       const b=box(w,h,d,facadeMaterial,bx,h/2,bz);addCollider(bx,bz,w/2+.45,d/2+.45);cameraBlockers.push(b);
@@ -272,23 +272,23 @@ for(let i=0;i<12;i++)makePedestrian(i);
 // First enterable shop: furnished inside the actual shop building.
 if(mainShop){
   const {x:sx,z:sz,w:sw,d:sd}=mainShop;
-  const floor=box(sw-.8,.16,sd-.8,mat(0x8b7961),sx,.02,sz,false);cameraBlockers.push(floor);
+  const floor=box(sw-.8,.16,sd-.8,mat(0x8b7961),sx,.02,sz,false);
   // Interior wall finishes and warm ceiling lights.
-  box(sw-.9,.08,sd-.9,mat(0xd6c5a8),sx,2.78,sz,false);
+  box(sw-.9,.08,sd-.9,mat(0xd6c5a8),sx,4.12,sz,false);
   for(const lx of [-sw*.25,sw*.25]){
-    const lamp=box(.5,.08,.5,mat(0xffd88a),sx+lx,2.68,sz-.2,false);
+    const lamp=box(.5,.08,.5,mat(0xffd88a),sx+lx,4.0,sz-.2,false);
   }
   // Wooden sales counter and rear product shelving, all within the building footprint.
   const counterZ=sz-.65;
-  const counter=box(sw*.58,.92,.62,mat(0x65452f),sx,.52,counterZ,false);cameraBlockers.push(counter);
-  const counterTop=box(sw*.61,.12,.7,mat(0x9b7449),sx,1.04,counterZ,false);cameraBlockers.push(counterTop);
+  const counter=box(sw*.58,.92,.62,mat(0x65452f),sx,.52,counterZ,false);
+  const counterTop=box(sw*.61,.12,.7,mat(0x9b7449),sx,1.04,counterZ,false);
   const shelfZ=sz-sd*.36;
-  const shelf=box(sw*.72,1.85,.34,mat(0x76543a),sx,.96,shelfZ,false);cameraBlockers.push(shelf);
+  const shelf=box(sw*.72,1.85,.34,mat(0x76543a),sx,.96,shelfZ,false);
   for(let j=0;j<3;j++){
-    const shelfBoard=box(sw*.73,.09,.42,mat(0x9b7449),sx,.42+j*.55,shelfZ+.23,false);cameraBlockers.push(shelfBoard);
+    const shelfBoard=box(sw*.73,.09,.42,mat(0x9b7449),sx,.42+j*.55,shelfZ+.23,false);
     for(let i=0;i<5;i++){
       const product=box(.42,.34,.32,mat([0xb75a3d,0x4f8a70,0xd0a84f,0x527b9d][(i+j)%4]),sx-sw*.29+i*sw*.145,.64+j*.55,shelfZ+.02,false);
-      cameraBlockers.push(product);
+      
     }
   }
   for(let i=0;i<4;i++)box(.42,.38,.42,mat([0xc28d45,0x527b65,0x9d5948,0xd5c8a5][i]),sx-sw*.22+i*sw*.145,1.42,counterZ-.12,false);
@@ -321,17 +321,21 @@ renderer.domElement.addEventListener('pointermove',e=>{if(!dragging)return;camYa
 const clock=new THREE.Clock();const forward=new THREE.Vector3(),desiredCam=new THREE.Vector3();
 const cameraRaycaster=new THREE.Raycaster();
 const cameraDirection=new THREE.Vector3();
-function placeCameraWithCollision(target,desired){
+let cameraSafeDistance=0;
+function placeCameraWithCollision(target,desired,dt){
   cameraDirection.subVectors(desired,target);
   const wantedDistance=cameraDirection.length();
   if(wantedDistance<.001){camera.position.copy(desired);return;}
   cameraDirection.normalize();
   cameraRaycaster.set(target,cameraDirection);
-  cameraRaycaster.near=.15;
+  cameraRaycaster.near=.25;
   cameraRaycaster.far=wantedDistance;
   const hits=cameraRaycaster.intersectObjects(cameraBlockers,false);
-  const safeDistance=hits.length?Math.max(.65,hits[0].distance-.38):wantedDistance;
-  camera.position.copy(target).addScaledVector(cameraDirection,safeDistance);
+  const desiredDistance=hits.length?Math.max(1.05,hits[0].distance-.75):wantedDistance;
+  if(cameraSafeDistance===0)cameraSafeDistance=desiredDistance;
+  const response=desiredDistance<cameraSafeDistance?18:5;
+  cameraSafeDistance=THREE.MathUtils.lerp(cameraSafeDistance,desiredDistance,1-Math.exp(-response*dt));
+  camera.position.copy(target).addScaledVector(cameraDirection,Math.min(cameraSafeDistance,wantedDistance));
 }
 function animate(){requestAnimationFrame(animate);const dt=Math.min(clock.getDelta(),.04);
  // Animate pedestrians along the pavements.
@@ -428,7 +432,7 @@ function animate(){requestAnimationFrame(animate);const dt=Math.min(clock.getDel
  }
  const target=driving?car.position:player.position.clone().add(new THREE.Vector3(0,1.5,0));
  if(firstPerson){const angle=driving?car.rotation.y:player.rotation.y;camera.position.copy(target).add(new THREE.Vector3(0,driving?1.0:.25,0));camera.position.x-=Math.sin(angle+camYaw)*.2;camera.position.z-=Math.cos(angle+camYaw)*.2;camera.rotation.set(-camPitch,angle+camYaw,0,'YXZ');}
- else{const dist=driving?9:7;const followYaw=camYaw+(driving?car.rotation.y:0);desiredCam.set(Math.sin(followYaw)*dist,2.5+camPitch*4,Math.cos(followYaw)*dist).add(target);const smoothedCam=camera.position.clone().lerp(desiredCam,1-Math.exp(-5*dt));placeCameraWithCollision(target,smoothedCam);camera.lookAt(target);}
+ else{const dist=driving?9:7;const followYaw=camYaw+(driving?car.rotation.y:0);desiredCam.set(Math.sin(followYaw)*dist,2.5+camPitch*4,Math.cos(followYaw)*dist).add(target);const smoothedCam=camera.position.clone().lerp(desiredCam,1-Math.exp(-5*dt));placeCameraWithCollision(target,smoothedCam,dt);camera.lookAt(target);}
  speedEl.textContent=String(Math.round(Math.abs(carSpeed)*3.6)).padStart(3,'0');mode.textContent=(driving?'DRIVING':'ON FOOT')+' · '+(firstPerson?'FIRST PERSON':'THIRD PERSON');crosshair.style.display=firstPerson?'block':'none';
  renderer.render(scene,camera);
 }
