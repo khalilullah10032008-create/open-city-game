@@ -314,7 +314,7 @@ assetLoader.load('/models/5_lots_terrace_houses.glb',(gltf)=>{
     const carBounds=new THREE.Box3().setFromObject(embeddedCar);
     const carCenter=carBounds.getCenter(new THREE.Vector3());
     const carAxis=new THREE.Vector3().setFromMatrixColumn(embeddedCar.matrixWorld,0).normalize();
-    const alignYaw=-Math.PI/2-Math.atan2(carAxis.z,carAxis.x);
+    const alignYaw=-Math.atan2(carAxis.z,carAxis.x);
     const normalizeCar=new THREE.Matrix4().makeRotationY(alignYaw).multiply(
       new THREE.Matrix4().makeTranslation(-carCenter.x,-carBounds.min.y,-carCenter.z)
     );
@@ -331,7 +331,7 @@ assetLoader.load('/models/5_lots_terrace_houses.glb',(gltf)=>{
     });
     const importedBounds=new THREE.Box3().setFromObject(importedCar);
     const importedSize=importedBounds.getSize(new THREE.Vector3());
-    importedCar.scale.setScalar(4.3/Math.max(importedSize.x,importedSize.z));
+    importedCar.scale.setScalar(5.6/Math.max(importedSize.x,importedSize.z));
     while(car.children.length)car.remove(car.children[0]);
     carWheels.length=0;
     car.add(importedCar);
