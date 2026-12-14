@@ -87,22 +87,22 @@ for(let x=-4;x<=4;x++)for(let z=-4;z<=4;z++){
       addCollider(bx,bz+d/2-thick/2,doorWidth/2,.12);
       // Detailed wooden door sits in the real opening; interaction opens the shop.
       const frontDoorZ=bz+d/2+.08;
-      const frontZ=frontDoorZ;
+      const doorZ=frontDoorZ;
       const doorFrame=mat(0x493326),doorWood=mat(0x68432d),doorInset=mat(0x80563a),brass=mat(0xc49a50,.35);
-      box(1.95,2.85,.22,doorFrame,bx,1.43,frontZ,false);
-      box(1.58,2.48,.12,doorWood,bx,1.31,frontZ+.13,false);
-      box(.12,2.22,.035,doorInset,bx-.64,1.31,frontZ+.205,false);
-      box(.12,2.22,.035,doorInset,bx+.64,1.31,frontZ+.205,false);
-      box(1.28,.12,.035,doorInset,bx,2.37,frontZ+.205,false);
-      box(.055,.42,.07,brass,bx+.52,1.3,frontZ+.27,false);
+      box(1.95,2.85,.22,doorFrame,bx,1.43,doorZ,false);
+      box(1.58,2.48,.12,doorWood,bx,1.31,doorZ+.13,false);
+      box(.12,2.22,.035,doorInset,bx-.64,1.31,doorZ+.205,false);
+      box(.12,2.22,.035,doorInset,bx+.64,1.31,doorZ+.205,false);
+      box(1.28,.12,.035,doorInset,bx,2.37,doorZ+.205,false);
+      box(.055,.42,.07,brass,bx+.52,1.3,doorZ+.27,false);
       const handle=new THREE.Mesh(new THREE.SphereGeometry(.075,10,8),brass);
-      handle.position.set(bx+.48,1.3,frontZ+.31);scene.add(handle);
+      handle.position.set(bx+.48,1.3,doorZ+.31);scene.add(handle);
       // Warm signboard and a small canopy make the entrance easy to spot.
-      box(4.4,.72,.24,mat(0x315b55),bx,3.25,frontZ+.02,false);
-      box(4.65,.12,1.05,mat(0x9a5738),bx,2.83,frontZ+.48,false);
-      for(let post=-1;post<=1;post+=2)box(.12,.8,.12,doorFrame,bx+post*2.05,2.45,frontZ+.48,false);
-      box(.16,.16,.12,brass,bx-.22,3.26,frontZ+.16,false);
-      box(.16,.16,.12,brass,bx+.22,3.26,frontZ+.16,false);
+      box(4.4,.72,.24,mat(0x315b55),bx,3.25,doorZ+.02,false);
+      box(4.65,.12,1.05,mat(0x9a5738),bx,2.83,doorZ+.48,false);
+      for(let post=-1;post<=1;post+=2)box(.12,.8,.12,doorFrame,bx+post*2.05,2.45,doorZ+.48,false);
+      box(.16,.16,.12,brass,bx-.22,3.26,doorZ+.16,false);
+      box(.16,.16,.12,brass,bx+.22,3.26,doorZ+.16,false);
     }
     else{
       const b=box(w,h,d,facadeMaterial,bx,h/2,bz);addCollider(bx,bz,w/2+.45,d/2+.45);cameraBlockers.push(b);
