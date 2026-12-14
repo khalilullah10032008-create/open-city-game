@@ -221,12 +221,16 @@ function makePedestrian(index){
 for(let i=0;i<12;i++)makePedestrian(i);
 
 // Shared circle-based collision checks for vehicles, pedestrians and the player.
-function actorBlockedAt(x,z,radius,ignore){
+function actorBlockedAt(x,z,radius,ignore,includeCrowd=true){
   const overlaps=(other,otherRadius)=>other!==ignore&&Math.hypot(x-other.position.x,z-other.position.z)<radius+otherRadius;
   if(!driving&&overlaps(player,.48))return true;
   if(overlaps(car,1.55))return true;
-  for(const t of trafficCars)if(overlaps(t.vehicle,t.vehicle.userData.collisionRadius))return true;
-  for(const p of pedestrians)if(overlaps(p.person,p.person.userData.collisionRadius))return true;
+  // The player and driven car collide with all actors. AI actors only check
+  // the player and car, so pedestrians/traffic cannot deadlock one another.
+  if(includeCrowd){
+    for(const t of trafficCars)if(overlaps(t.vehicle,t.vehicle.userData.collisionRadius))return true;
+    for(const p of pedestrians)if(overlaps(p.person,p.person.userData.collisionRadius))return true;
+  }
   return false;
 }
 
@@ -245,12 +249,12 @@ function animate(){requestAnimationFrame(animate);const dt=Math.min(clock.getDel
    const distance=p.speed*dt*p.direction;
    if(p.along==='z'){
      const nextZ=p.person.position.z+distance;
-     if(!actorBlockedAt(p.person.position.x,nextZ,p.person.userData.collisionRadius,p.person))p.person.position.z=nextZ;
+     if(!actorBlockedAt(p.person.position.x,nextZ,p.person.userData.collisionRadius,p.person,false))p.person.position.z=nextZ;
      if(p.person.position.z>145)p.person.position.z=-145;
      if(p.person.position.z< -145)p.person.position.z=145;
    }else{
      const nextX=p.person.position.x+distance;
-     if(!actorBlockedAt(nextX,p.person.position.z,p.person.userData.collisionRadius,p.person))p.person.position.x=nextX;
+     if(!actorBlockedAt(nextX,p.person.position.z,p.person.userData.collisionRadius,p.person,false))p.person.position.x=nextX;
      if(p.person.position.x>145)p.person.position.x=-145;
      if(p.person.position.x< -145)p.person.position.x=145;
    }
@@ -263,12 +267,12 @@ function animate(){requestAnimationFrame(animate);const dt=Math.min(clock.getDel
  for(const t of trafficCars){
    if(t.horizontal){
      const nextX=t.vehicle.position.x+t.direction*t.speed*dt;
-     if(!actorBlockedAt(nextX,t.vehicle.position.z,t.vehicle.userData.collisionRadius,t.vehicle))t.vehicle.position.x=nextX;
+     if(!actorBlockedAt(nextX,t.vehicle.position.z,t.vehicle.userData.collisionRadius,t.vehicle,false))t.vehicle.position.x=nextX;
      if(t.vehicle.position.x>145)t.vehicle.position.x=-145;
      if(t.vehicle.position.x< -145)t.vehicle.position.x=145;
    }else{
      const nextZ=t.vehicle.position.z+t.direction*t.speed*dt;
-     if(!actorBlockedAt(t.vehicle.position.x,nextZ,t.vehicle.userData.collisionRadius,t.vehicle))t.vehicle.position.z=nextZ;
+     if(!actorBlockedAt(t.vehicle.position.x,nextZ,t.vehicle.userData.collisionRadius,t.vehicle,false))t.vehicle.position.z=nextZ;
      if(t.vehicle.position.z>145)t.vehicle.position.z=-145;
      if(t.vehicle.position.z< -145)t.vehicle.position.z=145;
    }
