@@ -61,13 +61,37 @@ for(let x=-4;x<=4;x++)for(let z=-4;z<=4;z++){
   if(!(x===0&&z===0)){
     // Place each building in the middle of its city block, safely between roads.
     const bx=x*30+15+rng(-1.2,1.2),bz=z*30+15+rng(-1.2,1.2),w=rng(10,13),d=rng(10,13),h=rng(8,29);
-    const b=box(w,h,d,buildingMats[Math.floor(Math.random()*buildingMats.length)],bx,h/2,bz);addCollider(bx,bz,w/2+.45,d/2+.45);
-    if(x===1&&z===0)shopEntrances.push({x:bx,z:bz+d/2+1.25});
-    // window bands on the street-facing sides
+    const isMainShop=x===1&&z===0;
+    const facadeMaterial=isMainShop?mat(0xc47d55):buildingMats[Math.floor(Math.random()*buildingMats.length)];
+    const b=box(w,h,d,facadeMaterial,bx,h/2,bz);addCollider(bx,bz,w/2+.45,d/2+.45);
+    if(isMainShop){
+      shopEntrances.push({x:bx,z:bz+d/2+1.25});
+      // A clearly visible shop doorway on the south-facing facade.
+      const frontZ=bz+d/2+.09;
+      const doorFrame=mat(0x493326),doorWood=mat(0x68432d),doorInset=mat(0x80563a),brass=mat(0xc49a50,.35);
+      box(1.95,2.85,.22,doorFrame,bx,1.43,frontZ,false);
+      box(1.58,2.48,.12,doorWood,bx,1.31,frontZ+.13,false);
+      box(.12,2.22,.035,doorInset,bx-.64,1.31,frontZ+.205,false);
+      box(.12,2.22,.035,doorInset,bx+.64,1.31,frontZ+.205,false);
+      box(1.28,.12,.035,doorInset,bx,2.37,frontZ+.205,false);
+      box(.055,.42,.07,brass,bx+.52,1.3,frontZ+.27,false);
+      const handle=new THREE.Mesh(new THREE.SphereGeometry(.075,10,8),brass);
+      handle.position.set(bx+.48,1.3,frontZ+.31);scene.add(handle);
+      // Warm signboard and a small canopy make the entrance easy to spot.
+      box(4.4,.72,.24,mat(0x315b55),bx,3.25,frontZ+.02,false);
+      box(4.65,.12,1.05,mat(0x9a5738),bx,2.83,frontZ+.48,false);
+      for(let post=-1;post<=1;post+=2)box(.12,.8,.12,doorFrame,bx+post*2.05,2.45,frontZ+.48,false);
+      box(.16,.16,.12,brass,bx-.22,3.26,frontZ+.16,false);
+      box(.16,.16,.12,brass,bx+.22,3.26,frontZ+.16,false);
+    }
+    // Window bands; leave the centre clear for the main shop doorway.
     const floors=Math.max(2,Math.floor(h/3.2));
     for(let f=0;f<floors;f++){
       const y=2+f*3.1;if(y>h-1)continue;
-      for(let wx=-1;wx<=1;wx++){windowMatrices.push(new THREE.Matrix4().makeTranslation(bx+wx*w*.27,y,bz+d/2+.05));}
+      for(let wx=-1;wx<=1;wx++){
+        if(isMainShop&&wx===0&&y<4.2)continue;
+        windowMatrices.push(new THREE.Matrix4().makeTranslation(bx+wx*w*.27,y,bz+d/2+.05));
+      }
     }
     if(h>18){box(w*.45,.7,d*.45,mat(0x77756c),bx,h+.35,bz,false);}
     if(Math.abs(x)<=2&&Math.abs(z)<=2){const shopY=1.45;box(w*.78,.16,.8,mat([0x9b4e32,0x315b55,0x9a783d][(x-z+6)%3]),bx,shopY+1.25,bz+d/2+.48,false);box(w*.72,1.65,.12,mat(0x77736a),bx,shopY,bz+d/2+.12,false);for(let k=-2;k<=2;k++)box(.035,1.5,.035,mat(0xaaa18f),bx+k*w*.13,shopY,bz+d/2+.045,false);}
