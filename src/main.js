@@ -89,7 +89,7 @@ for(let x=-4;x<=4;x++)for(let z=-4;z<=4;z++){
       const frontDoorZ=bz+d/2+.08;
       const doorZ=frontDoorZ;
       const doorFrame=mat(0x493326),doorWood=mat(0x68432d),doorInset=mat(0x80563a),brass=mat(0xc49a50,.35);
-      box(1.95,4.0,.22,doorFrame,bx,2.02,doorZ,false);
+      const doorFrameMesh=box(1.95,4.0,.22,doorFrame,bx,2.02,doorZ,false);cameraBlockers.push(doorFrameMesh);
       box(1.58,3.62,.12,doorWood,bx,1.88,doorZ+.13,false);
       box(.12,3.28,.035,doorInset,bx-.64,1.88,doorZ+.205,false);
       box(.12,3.28,.035,doorInset,bx+.64,1.88,doorZ+.205,false);
@@ -331,11 +331,13 @@ function placeCameraWithCollision(target,desired,dt){
   cameraRaycaster.near=.25;
   cameraRaycaster.far=wantedDistance;
   const hits=cameraRaycaster.intersectObjects(cameraBlockers,false);
-  const desiredDistance=hits.length?Math.max(1.05,hits[0].distance-.75):wantedDistance;
+  const desiredDistance=hits.length?Math.max(.8,hits[0].distance-.9):wantedDistance;
   if(cameraSafeDistance===0)cameraSafeDistance=desiredDistance;
-  const response=desiredDistance<cameraSafeDistance?18:5;
-  cameraSafeDistance=THREE.MathUtils.lerp(cameraSafeDistance,desiredDistance,1-Math.exp(-response*dt));
-  camera.position.copy(target).addScaledVector(cameraDirection,Math.min(cameraSafeDistance,wantedDistance));
+  // Move inward immediately at an obstruction; only ease outward. This prevents
+  // the camera from crossing a wall while the smoothing catches up and stops jitter.
+  if(desiredDistance<cameraSafeDistance)cameraSafeDistance=desiredDistance;
+  else cameraSafeDistance=THREE.MathUtils.lerp(cameraSafeDistance,desiredDistance,1-Math.exp(-4*dt));
+  camera.position.copy(target).addScaledVector(cameraDirection,Math.min(cameraSafeDistance,desiredDistance,wantedDistance));
 }
 function animate(){requestAnimationFrame(animate);const dt=Math.min(clock.getDelta(),.04);
  // Animate pedestrians along the pavements.
