@@ -340,15 +340,21 @@ assetLoader.load('/models/5_lots_terrace_houses.glb',(gltf)=>{
     console.warn('The imported development did not contain the expected compact car node.');
   }
 
-  // Place the complete five-house development beyond the northern city road.
-  // It is scaled to fit the existing world and centered on its own site.
-  const siteBounds=new THREE.Box3().setFromObject(development);
-  const siteCenter=siteBounds.getCenter(new THREE.Vector3());
+  // Place the five-house development on the city surface, excluding the hidden
+  // source car from the site measurements so it cannot lift the houses.
+  const houseBounds=new THREE.Box3();
+  development.traverse(object=>{
+    if(!object.isMesh)return;
+    let parent=object,belongsToCar=false;
+    while(parent){if(parent===embeddedCar){belongsToCar=true;break;}parent=parent.parent;}
+    if(!belongsToCar)houseBounds.expandByObject(object);
+  });
+  const siteCenter=houseBounds.getCenter(new THREE.Vector3());
   const siteScale=0.68;
   const sitePlacement=new THREE.Group();
   sitePlacement.add(development);
   sitePlacement.scale.setScalar(siteScale);
-  sitePlacement.position.set(-siteCenter.x*siteScale,-siteBounds.min.y*siteScale,-205-siteCenter.z*siteScale);
+  sitePlacement.position.set(-siteCenter.x*siteScale,-houseBounds.min.y*siteScale,-205-siteCenter.z*siteScale);
   development.traverse(object=>{
     if(object.isMesh){
       object.castShadow=false;
@@ -357,6 +363,30 @@ assetLoader.load('/models/5_lots_terrace_houses.glb',(gltf)=>{
     }
   });
   scene.add(sitePlacement);
+  sitePlacement.updateMatrixWorld(true);
+
+  // Build solid wall/building colliders from the placed GLB meshes. The player
+  // and car use the same existing collision system as the rest of the city.
+  let houseColliderCount=0;
+  development.traverse(object=>{
+    if(!object.isMesh)return;
+    let parent=object,belongsToCar=false;
+    while(parent){if(parent===embeddedCar){belongsToCar=true;break;}parent=parent.parent;}
+    if(belongsToCar)return;
+    const bounds=new THREE.Box3().setFromObject(object);
+    if(bounds.isEmpty())return;
+    const size=bounds.getSize(new THREE.Vector3());
+    // Ignore trim, glass, plants and other small details; keep substantial walls.
+    if(size.y<2.0 || Math.max(size.x,size.z)<1.1)return;
+    solidColliders.push({
+      minX:bounds.min.x,maxX:bounds.max.x,
+      minZ:bounds.min.z,maxZ:bounds.max.z
+    });
+    cameraBlockers.push(object);
+    houseColliderCount++;
+  });
+  console.info('Five-house development grounded with '+houseColliderCount+' wall colliders.');
+
   // A short access road joins the development to the existing north-south road.
   box(12,.08,31.2,roadMat,0,.03,-165.6,false);
   console.info('Five-house development and imported player car loaded.');
