@@ -787,7 +787,10 @@ function placeCameraWithCollision(target,desired,dt){
   camera.position.copy(target).addScaledVector(cameraDirection,Math.min(cameraSafeDistance,desiredDistance,wantedDistance));
 }
 function animate(){requestAnimationFrame(animate);const dt=Math.min(clock.getDelta(),.04);
- // Complete weapon reloads and fade temporary shot tracers.\n if(reloading&&performance.now()>=reloadEnds){const w=weaponData[weaponIndex];w.ammo=w.capacity;reloading=false;updateWeaponHud();notify('Reload complete');}\n for(let i=shotEffects.length-1;i>=0;i--){const fx=shotEffects[i];fx.life-=dt;fx.object.material.opacity=Math.max(0,fx.life/.075);if(fx.life<=0){scene.remove(fx.object);fx.object.geometry.dispose();fx.object.material.dispose();shotEffects.splice(i,1);}}\n // Open the shop door as the player approaches; close it after they move away.
+ // Complete weapon reloads and fade temporary shot tracers.
+ if(reloading&&performance.now()>=reloadEnds){const w=weaponData[weaponIndex];w.ammo=w.capacity;reloading=false;updateWeaponHud();notify('Reload complete');}
+ for(let i=shotEffects.length-1;i>=0;i--){const fx=shotEffects[i];fx.life-=dt;fx.object.material.opacity=Math.max(0,fx.life/.075);if(fx.life<=0){scene.remove(fx.object);fx.object.geometry.dispose();fx.object.material.dispose();shotEffects.splice(i,1);}}
+ // Open the shop door as the player approaches; close it after they move away.
  if(shopDoor&&!driving&&!insideShop){
    const distance=Math.hypot(player.position.x-shopDoor.entrance.x,player.position.z-shopDoor.entrance.z);
    shopDoor.target=distance<2.35?Math.PI/2:0;
@@ -893,7 +896,8 @@ function animate(){requestAnimationFrame(animate);const dt=Math.min(clock.getDel
  if(firstPerson){const angle=driving?car.rotation.y:player.rotation.y;camera.position.copy(target).add(new THREE.Vector3(0,driving?1.0:.25,0));camera.position.x-=Math.sin(angle+camYaw)*.2;camera.position.z-=Math.cos(angle+camYaw)*.2;camera.rotation.set(-camPitch,angle+camYaw,0,'YXZ');}
  else{const dist=driving?10.5:7;const followYaw=camYaw+(driving?car.rotation.y:0);desiredCam.set(Math.sin(followYaw)*dist,driving?4.0+camPitch*3:2.5+camPitch*4,Math.cos(followYaw)*dist).add(target);const smoothedCam=camera.position.clone().lerp(desiredCam,1-Math.exp(-5*dt));placeCameraWithCollision(target,smoothedCam,dt);camera.lookAt(target);}
  speedEl.textContent=String(Math.round(Math.abs(carSpeed)*3.6)).padStart(3,'0');mode.textContent=(driving?'DRIVING':'ON FOOT')+' · '+(firstPerson?'FIRST PERSON':'THIRD PERSON');crosshair.style.display=firstPerson?'block':'none';
- weaponHud.style.display=(!driving&&!insideShop)?'block':'none';\n renderer.render(scene,camera);
+ weaponHud.style.display=(!driving&&!insideShop)?'block':'none';
+ renderer.render(scene,camera);
 }
 animate();document.querySelector('#loading').classList.add('hidden');
 addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);});
