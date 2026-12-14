@@ -274,7 +274,8 @@ function animate(){requestAnimationFrame(animate);const dt=Math.min(clock.getDel
      const nextZ=t.vehicle.position.z+t.direction*t.speed*dt+t.vehicle.userData.vz*dt;
      t.vehicle.position.z=nextZ;
      if(t.vehicle.position.z>145)t.vehicle.position.z=-145;
-     if(t.vehicle.position.z< -145)t.vehicle.position.z=145;\n   t.vehicle.userData.vx*=Math.exp(-1.8*dt);t.vehicle.userData.vz*=Math.exp(-1.8*dt);
+     if(t.vehicle.position.z< -145)t.vehicle.position.z=145;
+   t.vehicle.userData.vx*=Math.exp(-1.8*dt);t.vehicle.userData.vz*=Math.exp(-1.8*dt);
    }
  }
  if(driving){
