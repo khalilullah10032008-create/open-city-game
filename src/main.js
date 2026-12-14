@@ -56,11 +56,13 @@ for(let i=-4;i<=4;i++){
 }
 const rng=(a,b)=>a+Math.random()*(b-a);
 const windowMatrices=[];
+const shopEntrances=[];
 for(let x=-4;x<=4;x++)for(let z=-4;z<=4;z++){
   if(!(x===0&&z===0)){
     // Place each building in the middle of its city block, safely between roads.
     const bx=x*30+15+rng(-1.2,1.2),bz=z*30+15+rng(-1.2,1.2),w=rng(10,13),d=rng(10,13),h=rng(8,29);
     const b=box(w,h,d,buildingMats[Math.floor(Math.random()*buildingMats.length)],bx,h/2,bz);addCollider(bx,bz,w/2+.45,d/2+.45);
+    if(x===1&&z===0)shopEntrances.push({x:bx,z:bz+d/2+1.25});
     // window bands on the street-facing sides
     const floors=Math.max(2,Math.floor(h/3.2));
     for(let f=0;f<floors;f++){
@@ -220,6 +222,28 @@ function makePedestrian(index){
 }
 for(let i=0;i<12;i++)makePedestrian(i);
 
+// First enterable shop: a furnished interior outside the playable city grid.
+const shopCenter=new THREE.Vector3(350,0,0);
+box(12,.18,10,mat(0x8b7961),shopCenter.x,-.09,shopCenter.z,false);
+box(12,3.4,.25,mat(0xc9b99e),shopCenter.x,1.7,-5,false);
+box(.25,3.4,10,mat(0xc9b99e),344,1.7,0,false);
+box(.25,3.4,10,mat(0xc9b99e),356,1.7,0,false);
+box(4.8,3.4,.25,mat(0xc9b99e),346.6,1.7,5,false);
+box(4.8,3.4,.25,mat(0xc9b99e),353.4,1.7,5,false);
+addCollider(350,-5,6.1,.2);addCollider(344,0,.2,5.1);addCollider(356,0,.2,5.1);
+addCollider(346.6,5,2.5,.2);addCollider(353.4,5,2.5,.2);
+box(5,.95,.8,mat(0x65452f),350,.55,-2.6,false);
+box(5,.12,.9,mat(0x9b7449),350,1.08,-2.6,false);
+for(let i=0;i<5;i++){
+  const x=347.9+i*1.05;
+  box(.72,1.8,.35,mat(0x76543a),x,.95,-4.35,false);
+  for(let j=0;j<3;j++)box(.48,.28,.28,mat([0xb75a3d,0x4f8a70,0xd0a84f][(i+j)%3]),x,.42+j*.48,-4.12,false);
+}
+for(let i=0;i<4;i++)box(.42,.38,.42,mat([0xc28d45,0x527b65,0x9d5948,0xd5c8a5][i]),348.8+i*.8,1.42,-2.55,false);
+if(shopEntrances.length){const e=shopEntrances[0];box(2.8,.22,.18,mat(0x315b55),e.x,2.65,e.z+.2,false);}
+let insideShop=false;
+let activeShopEntrance=null;
+
 // Shared circle-based collision checks for vehicles, pedestrians and the player.
 function actorBlockedAt(x,z,radius,ignore,includeCrowd=true){
   const overlaps=(other,otherRadius)=>other!==ignore&&Math.hypot(x-other.position.x,z-other.position.z)<radius+otherRadius;
@@ -237,7 +261,7 @@ function actorBlockedAt(x,z,radius,ignore,includeCrowd=true){
 const keys={};let driving=false,firstPerson=false,heading=0,carSpeed=0,camYaw=0,camPitch=.22,dragging=false,lastX=0,lastY=0;
 const toast=document.querySelector('#toast'),mode=document.querySelector('#mode'),speedEl=document.querySelector('#speed'),crosshair=document.querySelector('#crosshair');
 let toastTimer;function notify(s){toast.textContent=s;toast.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>toast.classList.remove('show'),1900);}
-addEventListener('keydown',e=>{keys[e.code]=true;if(e.code==='KeyV'){firstPerson=!firstPerson;notify(firstPerson?'FIRST-PERSON CAMERA':'THIRD-PERSON CAMERA');}if(e.code==='KeyE'){if(!driving&&player.position.distanceTo(car.position)<5){driving=true;notify('You entered the vehicle');}else if(driving){driving=false;player.position.copy(car.position).add(new THREE.Vector3(2,0,0));notify('You left the vehicle');}}});
+addEventListener('keydown',e=>{keys[e.code]=true;if(e.code==='KeyV'){firstPerson=!firstPerson;notify(firstPerson?'FIRST-PERSON CAMERA':'THIRD-PERSON CAMERA');}if(e.code==='KeyE'){if(insideShop){insideShop=false;if(activeShopEntrance)player.position.set(activeShopEntrance.x,0,activeShopEntrance.z+1.4);activeShopEntrance=null;notify('You left the shop');}else if(!driving&&shopEntrances.some(shop=>Math.hypot(player.position.x-shop.x,player.position.z-shop.z)<3.2)){activeShopEntrance=shopEntrances[0];insideShop=true;player.position.set(350,0,2.8);player.rotation.y=Math.PI;notify('Welcome to the shop · Explore inside');}else if(!driving&&player.position.distanceTo(car.position)<5){driving=true;notify('You entered the vehicle');}else if(driving){driving=false;player.position.copy(car.position).add(new THREE.Vector3(2,0,0));notify('You left the vehicle');}}});
 addEventListener('keyup',e=>keys[e.code]=false);
 renderer.domElement.addEventListener('pointerdown',e=>{dragging=true;lastX=e.clientX;lastY=e.clientY;renderer.domElement.setPointerCapture(e.pointerId);});
 renderer.domElement.addEventListener('pointerup',()=>dragging=false);
