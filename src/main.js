@@ -119,7 +119,17 @@ const bodyMat=mat(0x9b302b,.4),dark=mat(0x171c21,.55),rubber=mat(0x101214);
 const chassis=new THREE.Mesh(new THREE.BoxGeometry(2.2,.65,4.2),bodyMat);chassis.position.y=.85;chassis.castShadow=true;car.add(chassis);
 const cabin=new THREE.Mesh(new THREE.BoxGeometry(1.75,.78,2.05),glassMat);cabin.position.set(0,1.52,-.2);cabin.castShadow=true;car.add(cabin);
 const hood=new THREE.Mesh(new THREE.BoxGeometry(2.05,.18,1.05),bodyMat);hood.position.set(0,1.12,-1.48);car.add(hood);
-for(const x of [-1,1])for(const z of [-1.35,1.35]){const wheel=new THREE.Mesh(new THREE.CylinderGeometry(.42,.42,.28,16),rubber);wheel.rotation.z=Math.PI/2;wheel.position.set(x, .48,z);wheel.castShadow=true;car.add(wheel);}
+const carWheels=[];
+for(const x of [-1,1])for(const z of [-1.35,1.35]){
+  const wheelPivot=new THREE.Group();
+  wheelPivot.position.set(x,.48,z);
+  car.add(wheelPivot);
+  const wheel=new THREE.Mesh(new THREE.CylinderGeometry(.42,.42,.28,16),rubber);
+  wheel.rotation.z=Math.PI/2;
+  wheel.castShadow=true;
+  wheelPivot.add(wheel);
+  carWheels.push({pivot:wheelPivot,wheel,front:z<0});
+}
 for(const x of [-.72,.72]){const light=new THREE.Mesh(new THREE.BoxGeometry(.35,.18,.06),mat(0xffe9b0));light.position.set(x,.92,-2.13);car.add(light);}
 car.rotation.y=0;
 
@@ -247,7 +257,38 @@ function animate(){requestAnimationFrame(animate);const dt=Math.min(clock.getDel
      if(t.vehicle.position.z< -145)t.vehicle.position.z=145;
    }
  }
- if(driving){const accel=(keys.KeyW?1:0)-(keys.KeyS?1:0);carSpeed=THREE.MathUtils.damp(carSpeed,accel*(keys.ShiftLeft?25:17),2.3,dt);if(!keys.KeyW&&!keys.KeyS)carSpeed=THREE.MathUtils.damp(carSpeed,0,1.5,dt);const steer=(keys.KeyA?1:0)-(keys.KeyD?1:0);car.rotation.y+=steer*dt*carSpeed*.035;const carDx=-Math.sin(car.rotation.y)*carSpeed*dt,carDz=-Math.cos(car.rotation.y)*carSpeed*dt;const beforeX=car.position.x,beforeZ=car.position.z;moveWithCollision(car,carDx,carDz,1.35);if(car.position.x===beforeX&&car.position.z===beforeZ)carSpeed=0;player.position.copy(car.position);}
+ if(driving){
+   const throttle=(keys.KeyW?1:0)-(keys.KeyS?1:0);
+   const maxForward=keys.ShiftLeft?30:21;
+   const maxReverse=8;
+   if(throttle!==0){
+     const acceleratingForward=throttle>0&&carSpeed>=0;
+     const acceleratingReverse=throttle<0&&carSpeed<=0;
+     const rate=(acceleratingForward||acceleratingReverse)?(throttle>0?11:8):24;
+     const targetSpeed=throttle>0?maxForward:-maxReverse;
+     carSpeed=THREE.MathUtils.damp(carSpeed,targetSpeed,rate,dt);
+   }else{
+     carSpeed=THREE.MathUtils.damp(carSpeed,0,2.1,dt);
+   }
+   if(Math.abs(carSpeed)<.035)carSpeed=0;
+   const steer=(keys.KeyA?1:0)-(keys.KeyD?1:0);
+   const speedFactor=THREE.MathUtils.clamp(Math.abs(carSpeed)/5,0,1);
+   const steeringLimit=THREE.MathUtils.lerp(.12,.48,speedFactor);
+   const reverseDirection=carSpeed>=0?1:-1;
+   car.rotation.y+=steer*steeringLimit*reverseDirection*dt*(.8+speedFactor*.7);
+   for(const wheel of carWheels){
+     wheel.pivot.rotation.y=wheel.front? -steer*steeringLimit:0;
+     wheel.wheel.rotation.x-=carSpeed*dt/0.42;
+   }
+   const carDx=-Math.sin(car.rotation.y)*carSpeed*dt;
+   const carDz=-Math.cos(car.rotation.y)*carSpeed*dt;
+   const beforeX=car.position.x,beforeZ=car.position.z;
+   moveWithCollision(car,carDx,carDz,1.35);
+   if(car.position.x===beforeX&&car.position.z===beforeZ){
+     carSpeed=0;
+   }
+   player.position.copy(car.position);
+ }
  else{const move=new THREE.Vector3((keys.KeyD?1:0)-(keys.KeyA?1:0),0,(keys.KeyS?1:0)-(keys.KeyW?1:0));playerMoving=move.lengthSq()>0;if(playerMoving){move.normalize().applyAxisAngle(new THREE.Vector3(0,1,0),camYaw);const velocity=keys.ShiftLeft?8.5:4.7;const step=move.clone().multiplyScalar(velocity*dt);moveWithCollision(player,step.x,step.z,.48);heading=Math.atan2(-move.x,-move.z);player.rotation.y=THREE.MathUtils.damp(player.rotation.y,heading,12,dt);}const gait=keys.ShiftLeft?11:8;walkPhase+=dt*gait*(playerMoving?1:0);const swing=playerMoving?Math.sin(walkPhase)*.62:0;legs[0].rotation.x=swing;legs[1].rotation.x=-swing;arms[0].rotation.x=-swing*.8;arms[1].rotation.x=swing*.8;player.position.y=playerMoving?Math.abs(Math.sin(walkPhase*2))*.045:0;torso.rotation.z=playerMoving?Math.sin(walkPhase)*.025:0;headGroup.rotation.y=THREE.MathUtils.damp(headGroup.rotation.y,0,5,dt);}
  const target=driving?car.position:player.position.clone().add(new THREE.Vector3(0,1.5,0));
  if(firstPerson){const angle=driving?car.rotation.y:player.rotation.y;camera.position.copy(target).add(new THREE.Vector3(0,driving?1.0:.25,0));camera.position.x-=Math.sin(angle+camYaw)*.2;camera.position.z-=Math.cos(angle+camYaw)*.2;camera.rotation.set(-camPitch,angle+camYaw,0,'YXZ');}
