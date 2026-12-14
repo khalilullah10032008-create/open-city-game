@@ -273,11 +273,11 @@ function animate(){requestAnimationFrame(animate);const dt=Math.min(clock.getDel
    if(Math.abs(carSpeed)<.035)carSpeed=0;
    const steer=(keys.KeyA?1:0)-(keys.KeyD?1:0);
    const speedFactor=THREE.MathUtils.clamp(Math.abs(carSpeed)/5,0,1);
-   const steeringLimit=THREE.MathUtils.lerp(.12,.48,speedFactor);
+   const steeringLimit=THREE.MathUtils.lerp(.2,.62,speedFactor);
    const reverseDirection=carSpeed>=0?1:-1;
-   car.rotation.y+=steer*steeringLimit*reverseDirection*dt*(.8+speedFactor*.7);
+   car.rotation.y+=steer*steeringLimit*reverseDirection*dt*(1.5+speedFactor*1.5);
    for(const wheel of carWheels){
-     wheel.pivot.rotation.y=wheel.front? -steer*steeringLimit:0;
+     wheel.pivot.rotation.y=wheel.front? steer*steeringLimit:0;
      wheel.wheel.rotation.x-=carSpeed*dt/0.42;
    }
    const carDx=-Math.sin(car.rotation.y)*carSpeed*dt;
