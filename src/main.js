@@ -26,6 +26,7 @@ const mat = (color, roughness=0.85) => new THREE.MeshStandardMaterial({color,rou
 const ground = new THREE.Mesh(new THREE.PlaneGeometry(500,500),mat(0x667568)); ground.rotation.x=-Math.PI/2; ground.position.y=-0.12; ground.receiveShadow=true; scene.add(ground);
 const roadMat=mat(0x292d30), sidewalkMat=mat(0xb5aa94), lineMat=mat(0xe8dfbb), glassMat=new THREE.MeshStandardMaterial({color:0x426477,metalness:.35,roughness:.3}), buildingMats=[0xc9b99e,0xb9a78c,0xd1c7b5,0x9b927f,0xd8cbb2,0xa9aaa2].map(c=>mat(c));
 const solidColliders=[];
+const cameraBlockers=[];
 function addCollider(x,z,halfX,halfZ){solidColliders.push({minX:x-halfX,maxX:x+halfX,minZ:z-halfZ,maxZ:z+halfZ});}
 function collidesAt(x,z,radius){return solidColliders.some(b=>x+radius>b.minX&&x-radius<b.maxX&&z+radius>b.minZ&&z-radius<b.maxZ);}
 function moveWithCollision(object,dx,dz,radius){const nx=object.position.x+dx,nz=object.position.z+dz;if(!collidesAt(nx,object.position.z,radius))object.position.x=nx;if(!collidesAt(object.position.x,nz,radius))object.position.z=nz;}
@@ -57,17 +58,36 @@ for(let i=-4;i<=4;i++){
 const rng=(a,b)=>a+Math.random()*(b-a);
 const windowMatrices=[];
 const shopEntrances=[];
+let mainShop=null;
 for(let x=-4;x<=4;x++)for(let z=-4;z<=4;z++){
   if(!(x===0&&z===0)){
     // Place each building in the middle of its city block, safely between roads.
     const bx=x*30+15+rng(-1.2,1.2),bz=z*30+15+rng(-1.2,1.2),w=rng(10,13),d=rng(10,13),h=rng(8,29);
     const isMainShop=x===1&&z===0;
     const facadeMaterial=isMainShop?mat(0xc47d55):buildingMats[Math.floor(Math.random()*buildingMats.length)];
-    const b=box(w,h,d,facadeMaterial,bx,h/2,bz);addCollider(bx,bz,w/2+.45,d/2+.45);
     if(isMainShop){
+      mainShop={x:bx,z:bz,w,d,h};
       shopEntrances.push({x:bx,z:bz+d/2+1.25});
-      // A clearly visible shop doorway on the south-facing facade.
-      const frontZ=bz+d/2+.09;
+      // Build the shop as a real shell with an open doorway, not a solid box.
+      const wall=facadeMaterial,thick=.38,doorWidth=2.25,frontZ=bz+d/2-thick/2;
+      const upperH=Math.max(0,h-2.85);
+      const upper=box(w,upperH,d,wall,bx,2.85+upperH/2,bz);cameraBlockers.push(upper);
+      const leftSide=box(thick,2.85,d,wall,bx-w/2+thick/2,1.425,bz);cameraBlockers.push(leftSide);
+      const rightSide=box(thick,2.85,d,wall,bx+w/2-thick/2,1.425,bz);cameraBlockers.push(rightSide);
+      const backWall=box(w,2.85,thick,wall,bx,1.425,bz-d/2+thick/2);cameraBlockers.push(backWall);
+      const sideWidth=(w-doorWidth)/2;
+      const frontLeft=box(sideWidth,2.85,thick,wall,bx-w/2+sideWidth/2,1.425,frontZ);cameraBlockers.push(frontLeft);
+      const frontRight=box(sideWidth,2.85,thick,wall,bx+w/2-sideWidth/2,1.425,frontZ);cameraBlockers.push(frontRight);
+      const lintel=box(doorWidth,.42,thick,wall,bx,2.64,frontZ);cameraBlockers.push(lintel);
+      addCollider(bx-w/2+thick/2,bz,thick/2,d/2);
+      addCollider(bx+w/2-thick/2,bz,thick/2,d/2);
+      addCollider(bx,bz-d/2+thick/2,w/2,thick/2);
+      addCollider(bx-w/2+sideWidth/2,bz+d/2-thick/2,sideWidth/2,thick/2);
+      addCollider(bx+w/2-sideWidth/2,bz+d/2-thick/2,sideWidth/2,thick/2);
+      addCollider(bx,bz+d/2-thick/2,doorWidth/2,.12);
+      // Detailed wooden door sits in the real opening; interaction opens the shop.
+      const frontDoorZ=bz+d/2+.08;
+      const frontZ=frontDoorZ;
       const doorFrame=mat(0x493326),doorWood=mat(0x68432d),doorInset=mat(0x80563a),brass=mat(0xc49a50,.35);
       box(1.95,2.85,.22,doorFrame,bx,1.43,frontZ,false);
       box(1.58,2.48,.12,doorWood,bx,1.31,frontZ+.13,false);
@@ -83,6 +103,9 @@ for(let x=-4;x<=4;x++)for(let z=-4;z<=4;z++){
       for(let post=-1;post<=1;post+=2)box(.12,.8,.12,doorFrame,bx+post*2.05,2.45,frontZ+.48,false);
       box(.16,.16,.12,brass,bx-.22,3.26,frontZ+.16,false);
       box(.16,.16,.12,brass,bx+.22,3.26,frontZ+.16,false);
+    }
+    else{
+      const b=box(w,h,d,facadeMaterial,bx,h/2,bz);addCollider(bx,bz,w/2+.45,d/2+.45);cameraBlockers.push(b);
     }
     // Window bands; leave the centre clear for the main shop doorway.
     const floors=Math.max(2,Math.floor(h/3.2));
@@ -246,25 +269,30 @@ function makePedestrian(index){
 }
 for(let i=0;i<12;i++)makePedestrian(i);
 
-// First enterable shop: a furnished interior outside the playable city grid.
-const shopCenter=new THREE.Vector3(350,0,0);
-box(12,.18,10,mat(0x8b7961),shopCenter.x,-.09,shopCenter.z,false);
-box(12,3.4,.25,mat(0xc9b99e),shopCenter.x,1.7,-5,false);
-box(.25,3.4,10,mat(0xc9b99e),344,1.7,0,false);
-box(.25,3.4,10,mat(0xc9b99e),356,1.7,0,false);
-box(4.8,3.4,.25,mat(0xc9b99e),346.6,1.7,5,false);
-box(4.8,3.4,.25,mat(0xc9b99e),353.4,1.7,5,false);
-addCollider(350,-5,6.1,.2);addCollider(344,0,.2,5.1);addCollider(356,0,.2,5.1);
-addCollider(346.6,5,2.5,.2);addCollider(353.4,5,2.5,.2);
-box(5,.95,.8,mat(0x65452f),350,.55,-2.6,false);
-box(5,.12,.9,mat(0x9b7449),350,1.08,-2.6,false);
-for(let i=0;i<5;i++){
-  const x=347.9+i*1.05;
-  box(.72,1.8,.35,mat(0x76543a),x,.95,-4.35,false);
-  for(let j=0;j<3;j++)box(.48,.28,.28,mat([0xb75a3d,0x4f8a70,0xd0a84f][(i+j)%3]),x,.42+j*.48,-4.12,false);
+// First enterable shop: furnished inside the actual shop building.
+if(mainShop){
+  const {x:sx,z:sz,w:sw,d:sd}=mainShop;
+  const floor=box(sw-.8,.16,sd-.8,mat(0x8b7961),sx,.02,sz,false);cameraBlockers.push(floor);
+  // Interior wall finishes and warm ceiling lights.
+  box(sw-.9,.08,sd-.9,mat(0xd6c5a8),sx,2.78,sz,false);
+  for(const lx of [-sw*.25,sw*.25]){
+    const lamp=box(.5,.08,.5,mat(0xffd88a),sx+lx,2.68,sz-.2,false);
+  }
+  // Wooden sales counter and rear product shelving, all within the building footprint.
+  const counterZ=sz-.65;
+  const counter=box(sw*.58,.92,.62,mat(0x65452f),sx,.52,counterZ,false);cameraBlockers.push(counter);
+  const counterTop=box(sw*.61,.12,.7,mat(0x9b7449),sx,1.04,counterZ,false);cameraBlockers.push(counterTop);
+  const shelfZ=sz-sd*.36;
+  const shelf=box(sw*.72,1.85,.34,mat(0x76543a),sx,.96,shelfZ,false);cameraBlockers.push(shelf);
+  for(let j=0;j<3;j++){
+    const shelfBoard=box(sw*.73,.09,.42,mat(0x9b7449),sx,.42+j*.55,shelfZ+.23,false);cameraBlockers.push(shelfBoard);
+    for(let i=0;i<5;i++){
+      const product=box(.42,.34,.32,mat([0xb75a3d,0x4f8a70,0xd0a84f,0x527b9d][(i+j)%4]),sx-sw*.29+i*sw*.145,.64+j*.55,shelfZ+.02,false);
+      cameraBlockers.push(product);
+    }
+  }
+  for(let i=0;i<4;i++)box(.42,.38,.42,mat([0xc28d45,0x527b65,0x9d5948,0xd5c8a5][i]),sx-sw*.22+i*sw*.145,1.42,counterZ-.12,false);
 }
-for(let i=0;i<4;i++)box(.42,.38,.42,mat([0xc28d45,0x527b65,0x9d5948,0xd5c8a5][i]),348.8+i*.8,1.42,-2.55,false);
-if(shopEntrances.length){const e=shopEntrances[0];box(2.8,.22,.18,mat(0x315b55),e.x,2.65,e.z+.2,false);}
 let insideShop=false;
 let activeShopEntrance=null;
 
@@ -285,12 +313,26 @@ function actorBlockedAt(x,z,radius,ignore,includeCrowd=true){
 const keys={};let driving=false,firstPerson=false,heading=0,carSpeed=0,camYaw=0,camPitch=.22,dragging=false,lastX=0,lastY=0;
 const toast=document.querySelector('#toast'),mode=document.querySelector('#mode'),speedEl=document.querySelector('#speed'),crosshair=document.querySelector('#crosshair');
 let toastTimer;function notify(s){toast.textContent=s;toast.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>toast.classList.remove('show'),1900);}
-addEventListener('keydown',e=>{keys[e.code]=true;if(e.code==='KeyV'){firstPerson=!firstPerson;notify(firstPerson?'FIRST-PERSON CAMERA':'THIRD-PERSON CAMERA');}if(e.code==='KeyE'){if(insideShop){insideShop=false;if(activeShopEntrance)player.position.set(activeShopEntrance.x,0,activeShopEntrance.z+1.4);activeShopEntrance=null;notify('You left the shop');}else if(!driving&&shopEntrances.some(shop=>Math.hypot(player.position.x-shop.x,player.position.z-shop.z)<3.2)){activeShopEntrance=shopEntrances[0];insideShop=true;player.position.set(350,0,2.8);player.rotation.y=Math.PI;notify('Welcome to the shop · Explore inside');}else if(!driving&&player.position.distanceTo(car.position)<5){driving=true;notify('You entered the vehicle');}else if(driving){driving=false;player.position.copy(car.position).add(new THREE.Vector3(2,0,0));notify('You left the vehicle');}}});
+addEventListener('keydown',e=>{keys[e.code]=true;if(e.code==='KeyV'){firstPerson=!firstPerson;notify(firstPerson?'FIRST-PERSON CAMERA':'THIRD-PERSON CAMERA');}if(e.code==='KeyE'){if(insideShop){insideShop=false;if(activeShopEntrance)player.position.set(activeShopEntrance.x,0,activeShopEntrance.z+1.4);activeShopEntrance=null;notify('You left the shop');}else if(!driving&&shopEntrances.some(shop=>Math.hypot(player.position.x-shop.x,player.position.z-shop.z)<3.2)){activeShopEntrance=shopEntrances[0];insideShop=true;player.position.set(mainShop.x,0,mainShop.z+mainShop.d/2-2.0);player.rotation.y=Math.PI;notify('Welcome to the shop · Explore inside');}else if(!driving&&player.position.distanceTo(car.position)<5){driving=true;notify('You entered the vehicle');}else if(driving){driving=false;player.position.copy(car.position).add(new THREE.Vector3(2,0,0));notify('You left the vehicle');}}});
 addEventListener('keyup',e=>keys[e.code]=false);
 renderer.domElement.addEventListener('pointerdown',e=>{dragging=true;lastX=e.clientX;lastY=e.clientY;renderer.domElement.setPointerCapture(e.pointerId);});
 renderer.domElement.addEventListener('pointerup',()=>dragging=false);
 renderer.domElement.addEventListener('pointermove',e=>{if(!dragging)return;camYaw-=(e.clientX-lastX)*.005;camPitch=THREE.MathUtils.clamp(camPitch+(e.clientY-lastY)*.003,-.15,1.05);lastX=e.clientX;lastY=e.clientY;});
 const clock=new THREE.Clock();const forward=new THREE.Vector3(),desiredCam=new THREE.Vector3();
+const cameraRaycaster=new THREE.Raycaster();
+const cameraDirection=new THREE.Vector3();
+function placeCameraWithCollision(target,desired){
+  cameraDirection.subVectors(desired,target);
+  const wantedDistance=cameraDirection.length();
+  if(wantedDistance<.001){camera.position.copy(desired);return;}
+  cameraDirection.normalize();
+  cameraRaycaster.set(target,cameraDirection);
+  cameraRaycaster.near=.15;
+  cameraRaycaster.far=wantedDistance;
+  const hits=cameraRaycaster.intersectObjects(cameraBlockers,false);
+  const safeDistance=hits.length?Math.max(.65,hits[0].distance-.38):wantedDistance;
+  camera.position.copy(target).addScaledVector(cameraDirection,safeDistance);
+}
 function animate(){requestAnimationFrame(animate);const dt=Math.min(clock.getDelta(),.04);
  // Animate pedestrians along the pavements.
  for(const p of pedestrians){
@@ -386,7 +428,7 @@ function animate(){requestAnimationFrame(animate);const dt=Math.min(clock.getDel
  }
  const target=driving?car.position:player.position.clone().add(new THREE.Vector3(0,1.5,0));
  if(firstPerson){const angle=driving?car.rotation.y:player.rotation.y;camera.position.copy(target).add(new THREE.Vector3(0,driving?1.0:.25,0));camera.position.x-=Math.sin(angle+camYaw)*.2;camera.position.z-=Math.cos(angle+camYaw)*.2;camera.rotation.set(-camPitch,angle+camYaw,0,'YXZ');}
- else{const dist=driving?9:7;const followYaw=camYaw+(driving?car.rotation.y:0);desiredCam.set(Math.sin(followYaw)*dist,2.5+camPitch*4,Math.cos(followYaw)*dist).add(target);camera.position.lerp(desiredCam,1-Math.exp(-5*dt));camera.lookAt(target);}
+ else{const dist=driving?9:7;const followYaw=camYaw+(driving?car.rotation.y:0);desiredCam.set(Math.sin(followYaw)*dist,2.5+camPitch*4,Math.cos(followYaw)*dist).add(target);const smoothedCam=camera.position.clone().lerp(desiredCam,1-Math.exp(-5*dt));placeCameraWithCollision(target,smoothedCam);camera.lookAt(target);}
  speedEl.textContent=String(Math.round(Math.abs(carSpeed)*3.6)).padStart(3,'0');mode.textContent=(driving?'DRIVING':'ON FOOT')+' · '+(firstPerson?'FIRST PERSON':'THIRD PERSON');crosshair.style.display=firstPerson?'block':'none';
  renderer.render(scene,camera);
 }
