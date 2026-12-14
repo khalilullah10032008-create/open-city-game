@@ -290,14 +290,14 @@ const assetLoader=new GLTFLoader();
 assetLoader.load('/models/5_lots_terrace_houses.glb',(gltf)=>{
   const development=gltf.scene;
   development.updateMatrixWorld(true);
-  let embeddedCar=development.getObjectByName('Compact Car 24 - FU - 014');
-  // Model exporters sometimes rename the vehicle group. If the exact label is
-  // absent, locate the largest named car group instead of silently keeping the
-  // placeholder vehicle.
+  // GLB exporters replace spaces and punctuation with underscores in node names.
+  // Select the complete vehicle parent group, never a material/mesh containing "car"
+  // (for example Carrara stone), otherwise only tiny fragments get copied.
+  let embeddedCar=development.getObjectByName('Compact_Car_24_-_FU_-_014');
   if(!embeddedCar){
     const candidates=[];
     development.traverse(node=>{
-      if(node!==development && /car/i.test(node.name)){
+      if(node!==development && /^Compact_Car_24_-_FU_-_014(?:_|$)/i.test(node.name)){
         const bounds=new THREE.Box3().setFromObject(node);
         if(!bounds.isEmpty()){
           const size=bounds.getSize(new THREE.Vector3());
@@ -308,7 +308,7 @@ assetLoader.load('/models/5_lots_terrace_houses.glb',(gltf)=>{
     });
     candidates.sort((a,b)=>b.volume-a.volume);
     embeddedCar=candidates[0]?.node||null;
-    console.info('Vehicle node candidates:',candidates.map(item=>item.node.name));
+    console.info('Compact car model groups:',candidates.map(item=>item.node.name));
   }
   if(embeddedCar){
     const carBounds=new THREE.Box3().setFromObject(embeddedCar);
