@@ -88,6 +88,86 @@ for(let i=-4;i<=4;i++){
   const h=new THREE.InstancedMesh(dashGeo,dashMat,horizontal.length);
   horizontal.forEach((m,i)=>h.setMatrixAt(i,m));scene.add(h);
 }
+
+// Charsadda Chowk and the main Sardaryab corridor.
+// The existing local streets remain, while these wider roads create a
+// recognizable arterial junction and clear exits towards nearby cities.
+{
+  const arterial=mat(0x252a2d),paint=mat(0xe7dfc7),yellow=mat(0xd8b84f),concrete=mat(0xaaa394);
+  // Main Charsadda Road corridor (east-west) and Ring Road crossing (north-south).
+  box(500,.10,20,arterial,0,.035,0,false);
+  box(18,.10,500,arterial,0,.04,0,false);
+  // Wider paved junction apron at Charsadda Chowk.
+  box(42,.12,42,arterial,0,.045,0,false);
+  // Main road lane dividers and centre markings, stopping at the junction.
+  for(const z of [-4.7,4.7]){
+    for(let x=-235;x<=235;x+=14){
+      if(Math.abs(x)<25)continue;
+      box(5,.025,.13,paint,x,.105,z,false);
+    }
+  }
+  // Double centre line on the main Sardaryab corridor.
+  for(const z of [-.34,.34]){
+    box(500,.026,.12,yellow,0,.11,z,false);
+  }
+  // Ring Road centre dashes.
+  for(let z=-235;z<=235;z+=14){
+    if(Math.abs(z)<25)continue;
+    box(.13,.026,5,paint,.0,.112,z,false);
+  }
+  // Raised pedestrian crossings on each approach to the chowk.
+  for(let n=-4;n<=4;n++){
+    const offset=n*.95;
+    box(5.6,.035,.52,paint,0,.13,offset-8,false);
+    box(5.6,.035,.52,paint,0,.13,offset+8,false);
+    box(.52,.035,5.6,paint,offset-8,.13,0,false);
+    box(.52,.035,5.6,paint,offset+8,.13,0,false);
+  }
+  // Traffic islands and low kerbs guide vehicles through the junction.
+  for(const side of [-1,1]){
+    box(7,.18,1.1,concrete,side*14,.14,side*5.8,false);
+    box(1.1,.18,7,concrete,side*5.8,.14,side*14,false);
+  }
+  // Road signs use canvas textures so their labels stay crisp in the 3D world.
+  function roadSignTexture(title,subtitle){
+    const canvas=document.createElement('canvas');canvas.width=512;canvas.height=160;
+    const ctx=canvas.getContext('2d');
+    ctx.fillStyle='#14513d';ctx.fillRect(0,0,512,160);
+    ctx.strokeStyle='#f4e8c9';ctx.lineWidth=9;ctx.strokeRect(7,7,498,146);
+    ctx.fillStyle='#fff4d7';ctx.textAlign='center';ctx.font='bold 48px Arial';ctx.fillText(title,256,68);
+    ctx.font='bold 25px Arial';ctx.fillText(subtitle,256,112);
+    const tex=new THREE.CanvasTexture(canvas);tex.colorSpace=THREE.SRGBColorSpace;
+    return new THREE.MeshBasicMaterial({map:tex});
+  }
+  function addRoadSign(title,subtitle,x,z,rotation=0){
+    const pole=box(.22,3.7,.22,mat(0x666b68),x,1.85,z,false);
+    const board=new THREE.Mesh(new THREE.BoxGeometry(7.2,2.25,.16),roadSignTexture(title,subtitle));
+    board.position.set(x,3.65,z);board.rotation.y=rotation;scene.add(board);
+  }
+  addRoadSign('SARDARYAB','RIVER ROAD',-62,13,0);
+  addRoadSign('CHARSADDA','CITY ROAD',-190,13,0);
+  addRoadSign('NOWSHERA','GT ROAD',13,-78,Math.PI/2);
+  addRoadSign('MARDAN','REGIONAL ROUTE',13,78,Math.PI/2);
+  // Four traffic-signal poles at the main junction.
+  for(const [sx,sz] of [[-12,-12],[12,-12],[-12,12],[12,12]]){
+    box(.22,4.2,.22,mat(0x454a4b),sx,2.1,sz,false);
+    box(.72,1.65,.42,mat(0x24282a),sx,3.75,sz,false);
+    for(let lamp=0;lamp<3;lamp++){
+      const bulb=new THREE.Mesh(new THREE.SphereGeometry(.19,10,8),mat([0xd33c32,0xd7b43c,0x3e9c58][lamp]));
+      bulb.position.set(sx,4.28-lamp*.52,sz+.23);scene.add(bulb);
+    }
+  }
+  // Streetlights along the arterial, spaced away from the crossing.
+  for(let x=-220;x<=220;x+=44){
+    if(Math.abs(x)<35)continue;
+    for(const side of [-1,1]){
+      const lx=x,lz=side*12.5;
+      box(.18,5.6,.18,mat(0x555b5a),lx,2.8,lz,false);
+      box(1.5,.12,.22,mat(0x555b5a),lx+.65,5.45,lz,false);
+      box(.55,.12,.42,mat(0xffe2a0),lx+1.25,5.4,lz,false);
+    }
+  }
+}
 const rng=(a,b)=>a+Math.random()*(b-a);
 // Rotate each ordinary building so its architectural front faces a different street direction.
 function orientedDetailMatrix(x,y,z,cx,cz,angle){
