@@ -59,7 +59,7 @@ const rng=(a,b)=>a+Math.random()*(b-a);
 const windowMatrices=[];
 const balconySlabMatrices=[],balconyRailMatrices=[],balconySideMatrices=[],roofTrimMatrices=[];
 const shopEntrances=[];
-let mainShop=null;
+let mainShop=null;\nlet shopDoor=null;
 for(let x=-4;x<=4;x++)for(let z=-4;z<=4;z++){
   if(!(x===0&&z===0)){
     // Place each building in the middle of its city block, safely between roads.
@@ -85,19 +85,26 @@ for(let x=-4;x<=4;x++)for(let z=-4;z<=4;z++){
       addCollider(bx,bz-d/2+thick/2,w/2,thick/2);
       addCollider(bx-w/2+sideWidth/2,bz+d/2-thick/2,sideWidth/2,thick/2);
       addCollider(bx+w/2-sideWidth/2,bz+d/2-thick/2,sideWidth/2,thick/2);
-      addCollider(bx,bz+d/2-thick/2,doorWidth/2,.12);
+      // Keep the doorway clear; the hinged door swings out of the way.
       // Detailed wooden door sits in the real opening; interaction opens the shop.
       const frontDoorZ=bz+d/2+.08;
       const doorZ=frontDoorZ;
       const doorFrame=mat(0x493326),doorWood=mat(0x68432d),doorInset=mat(0x80563a),brass=mat(0xc49a50,.35);
       const doorFrameMesh=box(1.95,4.0,.22,doorFrame,bx,2.02,doorZ,false);cameraBlockers.push(doorFrameMesh);
-      box(1.58,3.62,.12,doorWood,bx,1.88,doorZ+.13,false);
-      box(.12,3.28,.035,doorInset,bx-.64,1.88,doorZ+.205,false);
-      box(.12,3.28,.035,doorInset,bx+.64,1.88,doorZ+.205,false);
-      box(1.28,.12,.035,doorInset,bx,3.55,doorZ+.205,false);
-      box(.055,.42,.07,brass,bx+.52,1.88,doorZ+.27,false);
-      const handle=new THREE.Mesh(new THREE.SphereGeometry(.075,10,8),brass);
-      handle.position.set(bx+.48,1.88,doorZ+.31);scene.add(handle);
+      // Hinged wooden door: rotate the complete leaf around its left hinge.
+      const doorPivot=new THREE.Group();
+      doorPivot.position.set(bx-.79,0,doorZ+.13);
+      scene.add(doorPivot);
+      const addDoorPart=(geometry,material,x,y,z)=>{
+        const part=new THREE.Mesh(geometry,material);
+        part.position.set(x,y,z);part.castShadow=false;doorPivot.add(part);return part;
+      };
+      addDoorPart(new THREE.BoxGeometry(1.58,3.62,.12),doorWood,.79,1.88,0);
+      addDoorPart(new THREE.BoxGeometry(.12,3.28,.035),doorInset,.15,1.88,.075);
+      addDoorPart(new THREE.BoxGeometry(.12,3.28,.035),doorInset,1.43,1.88,.075);
+      addDoorPart(new THREE.BoxGeometry(1.28,.12,.035),doorInset,.79,3.55,.075);
+      const doorHandle=addDoorPart(new THREE.SphereGeometry(.075,10,8),brass,1.27,1.88,.14);
+      shopDoor={pivot:doorPivot,angle:0,target:0,entrance:{x:bx,z:doorZ+.7}};
       // Warm signboard and a small canopy make the entrance easy to spot.
       box(4.4,.72,.24,mat(0x315b55),bx,4.55,doorZ+.02,false);
       box(4.65,.12,1.05,mat(0x9a5738),bx,4.13,doorZ+.48,false);
@@ -366,6 +373,15 @@ function placeCameraWithCollision(target,desired,dt){
   camera.position.copy(target).addScaledVector(cameraDirection,Math.min(cameraSafeDistance,desiredDistance,wantedDistance));
 }
 function animate(){requestAnimationFrame(animate);const dt=Math.min(clock.getDelta(),.04);
+ // Open the shop door as the player approaches; close it after they move away.
+ if(shopDoor&&!driving&&!insideShop){
+   const distance=Math.hypot(player.position.x-shopDoor.entrance.x,player.position.z-shopDoor.entrance.z);
+   shopDoor.target=distance<2.35?Math.PI/2:0;
+ }
+ if(shopDoor){
+   shopDoor.angle=THREE.MathUtils.lerp(shopDoor.angle,shopDoor.target,1-Math.exp(-7*dt));
+   shopDoor.pivot.rotation.y=shopDoor.angle;
+ }
  // Animate pedestrians along the pavements.
  for(const p of pedestrians){
    const distance=p.speed*dt*p.direction;
