@@ -59,7 +59,8 @@ const rng=(a,b)=>a+Math.random()*(b-a);
 const windowMatrices=[];
 const balconySlabMatrices=[],balconyRailMatrices=[],balconySideMatrices=[],roofTrimMatrices=[];
 const shopEntrances=[];
-let mainShop=null;\nlet shopDoor=null;
+let mainShop=null;
+let shopDoor=null;
 for(let x=-4;x<=4;x++)for(let z=-4;z<=4;z++){
   if(!(x===0&&z===0)){
     // Place each building in the middle of its city block, safely between roads.
