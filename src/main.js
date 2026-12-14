@@ -290,7 +290,26 @@ const assetLoader=new GLTFLoader();
 assetLoader.load('/models/5_lots_terrace_houses.glb',(gltf)=>{
   const development=gltf.scene;
   development.updateMatrixWorld(true);
-  const embeddedCar=development.getObjectByName('Compact Car 24 - FU - 014');
+  let embeddedCar=development.getObjectByName('Compact Car 24 - FU - 014');
+  // Model exporters sometimes rename the vehicle group. If the exact label is
+  // absent, locate the largest named car group instead of silently keeping the
+  // placeholder vehicle.
+  if(!embeddedCar){
+    const candidates=[];
+    development.traverse(node=>{
+      if(node!==development && /car/i.test(node.name)){
+        const bounds=new THREE.Box3().setFromObject(node);
+        if(!bounds.isEmpty()){
+          const size=bounds.getSize(new THREE.Vector3());
+          const volume=size.x*size.y*size.z;
+          if(size.x>0.5 && size.z>0.5 && volume>0.2) candidates.push({node,volume});
+        }
+      }
+    });
+    candidates.sort((a,b)=>b.volume-a.volume);
+    embeddedCar=candidates[0]?.node||null;
+    console.info('Vehicle node candidates:',candidates.map(item=>item.node.name));
+  }
   if(embeddedCar){
     const carBounds=new THREE.Box3().setFromObject(embeddedCar);
     const carCenter=carBounds.getCenter(new THREE.Vector3());
@@ -477,7 +496,7 @@ function actorBlockedAt(x,z,radius,ignore,includeCrowd=true){
 const keys={};let driving=false,firstPerson=false,heading=0,carSpeed=0,camYaw=0,camPitch=.22,dragging=false,lastX=0,lastY=0;
 const toast=document.querySelector('#toast'),mode=document.querySelector('#mode'),speedEl=document.querySelector('#speed'),crosshair=document.querySelector('#crosshair');
 let toastTimer;function notify(s){toast.textContent=s;toast.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>toast.classList.remove('show'),1900);}
-addEventListener('keydown',e=>{keys[e.code]=true;if(e.code==='KeyV'){firstPerson=!firstPerson;notify(firstPerson?'FIRST-PERSON CAMERA':'THIRD-PERSON CAMERA');}if(e.code==='KeyE'){if(insideShop){insideShop=false;if(activeShopEntrance)player.position.set(activeShopEntrance.x,0,activeShopEntrance.z+1.4);activeShopEntrance=null;notify('You left the shop');}else if(!driving&&shopEntrances.some(shop=>Math.hypot(player.position.x-shop.x,player.position.z-shop.z)<3.2)){activeShopEntrance=shopEntrances[0];insideShop=true;player.position.set(mainShop.x,0,mainShop.z+mainShop.d/2-2.0);player.rotation.y=Math.PI;notify('Welcome to the shop · Explore inside');}else if(!driving&&player.position.distanceTo(car.position)<5){driving=true;notify('You entered the vehicle');}else if(driving){driving=false;player.position.copy(car.position).add(new THREE.Vector3(2,0,0));notify('You left the vehicle');}}});
+addEventListener('keydown',e=>{if(e.code==='Space'){e.preventDefault();if(!driving&&!insideShop&&player.position.y<=0.001){player.userData.jumpVelocity=7.2;notify('Jump!');}}keys[e.code]=true;if(e.code==='KeyV'){firstPerson=!firstPerson;notify(firstPerson?'FIRST-PERSON CAMERA':'THIRD-PERSON CAMERA');}if(e.code==='KeyE'){if(insideShop){insideShop=false;if(activeShopEntrance)player.position.set(activeShopEntrance.x,0,activeShopEntrance.z+1.4);activeShopEntrance=null;notify('You left the shop');}else if(!driving&&shopEntrances.some(shop=>Math.hypot(player.position.x-shop.x,player.position.z-shop.z)<3.2)){activeShopEntrance=shopEntrances[0];insideShop=true;player.position.set(mainShop.x,0,mainShop.z+mainShop.d/2-2.0);player.rotation.y=Math.PI;notify('Welcome to the shop · Explore inside');}else if(!driving&&player.position.distanceTo(car.position)<5){driving=true;notify('You entered the vehicle');}else if(driving){driving=false;player.position.copy(car.position).add(new THREE.Vector3(2,0,0));notify('You left the vehicle');}}});
 addEventListener('keyup',e=>keys[e.code]=false);
 renderer.domElement.addEventListener('pointerdown',e=>{dragging=true;lastX=e.clientX;lastY=e.clientY;renderer.domElement.setPointerCapture(e.pointerId);});
 renderer.domElement.addEventListener('pointerup',()=>dragging=false);
@@ -579,7 +598,7 @@ function animate(){requestAnimationFrame(animate);const dt=Math.min(clock.getDel
    }
    player.position.copy(car.position);
  }
- else{const move=new THREE.Vector3((keys.KeyD?1:0)-(keys.KeyA?1:0),0,(keys.KeyS?1:0)-(keys.KeyW?1:0));playerMoving=move.lengthSq()>0;if(playerMoving){move.normalize().applyAxisAngle(new THREE.Vector3(0,1,0),camYaw);const velocity=keys.ShiftLeft?8.5:4.7;const step=move.clone().multiplyScalar(velocity*dt);moveWithCollision(player,step.x,step.z,.48);heading=Math.atan2(-move.x,-move.z);player.rotation.y=THREE.MathUtils.damp(player.rotation.y,heading,12,dt);}const gait=keys.ShiftLeft?11:8;walkPhase+=dt*gait*(playerMoving?1:0);const swing=playerMoving?Math.sin(walkPhase)*.62:0;legs[0].rotation.x=swing;legs[1].rotation.x=-swing;arms[0].rotation.x=-swing*.8;arms[1].rotation.x=swing*.8;player.position.y=playerMoving?Math.abs(Math.sin(walkPhase*2))*.045:0;torso.rotation.z=playerMoving?Math.sin(walkPhase)*.025:0;headGroup.rotation.y=THREE.MathUtils.damp(headGroup.rotation.y,0,5,dt);}
+ else{const move=new THREE.Vector3((keys.KeyD?1:0)-(keys.KeyA?1:0),0,(keys.KeyS?1:0)-(keys.KeyW?1:0));playerMoving=move.lengthSq()>0;if(playerMoving){move.normalize().applyAxisAngle(new THREE.Vector3(0,1,0),camYaw);const velocity=keys.ShiftLeft?8.5:4.7;const step=move.clone().multiplyScalar(velocity*dt);moveWithCollision(player,step.x,step.z,.48);heading=Math.atan2(-move.x,-move.z);player.rotation.y=THREE.MathUtils.damp(player.rotation.y,heading,12,dt);}const gait=keys.ShiftLeft?11:8;walkPhase+=dt*gait*(playerMoving?1:0);const swing=playerMoving?Math.sin(walkPhase)*.62:0;legs[0].rotation.x=swing;legs[1].rotation.x=-swing;arms[0].rotation.x=-swing*.8;arms[1].rotation.x=swing*.8;player.userData.jumpVelocity=(player.userData.jumpVelocity||0)-20*dt;player.position.y=Math.max(0,player.position.y+player.userData.jumpVelocity*dt);if(player.position.y===0)player.userData.jumpVelocity=0;if(player.userData.jumpVelocity===0&&playerMoving)player.position.y=Math.abs(Math.sin(walkPhase*2))*.045;torso.rotation.z=playerMoving?Math.sin(walkPhase)*.025:0;headGroup.rotation.y=THREE.MathUtils.damp(headGroup.rotation.y,0,5,dt);}
  // Resolve impacts with separation and momentum, so struck actors move instead of freezing.
  const actors=[];
  for(const t of trafficCars)actors.push({object:t.vehicle,radius:t.vehicle.userData.collisionRadius,mass:t.vehicle.userData.mass,kind:'traffic'});
