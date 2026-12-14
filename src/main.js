@@ -64,7 +64,8 @@ let shopDoor=null;
 for(let x=-4;x<=4;x++)for(let z=-4;z<=4;z++){
   if(!(x===0&&z===0)){
     // Place each building in the middle of its city block, safely between roads.
-    const bx=x*30+15+rng(-1.2,1.2),bz=z*30+15+rng(-1.2,1.2),w=rng(10,13),d=rng(10,13),h=rng(8,29);
+    const isPakistaniHouse=x===-1&&z===0;
+    const bx=x*30+15+rng(-1.2,1.2),bz=z*30+15+rng(-1.2,1.2),w=isPakistaniHouse?13:rng(10,13),d=isPakistaniHouse?12:rng(10,13),h=isPakistaniHouse?10.5:rng(8,29);
     const isMainShop=x===1&&z===0;
     const facadeMaterial=isMainShop?mat(0xc47d55):buildingMats[Math.floor(Math.random()*buildingMats.length)];
     if(isMainShop){
@@ -113,12 +114,78 @@ for(let x=-4;x<=4;x++)for(let z=-4;z<=4;z++){
       box(.16,.16,.12,brass,bx-.22,4.56,doorZ+.16,false);
       box(.16,.16,.12,brass,bx+.22,4.56,doorZ+.16,false);
     }
+    else if(isPakistaniHouse){
+      // Custom two-storey Peshawar-style family house with a prepared front entrance.
+      const wallMat=mat(0xd9cbb5),cream=mat(0xeee4d2),sand=mat(0xb89a75),darkStone=mat(0x655e55);
+      const wood=mat(0x593a28),woodTrim=mat(0x8b6242),metal=mat(0x303b3d,.55),windowGlass=new THREE.MeshStandardMaterial({color:0x35596b,metalness:.25,roughness:.28});
+      const front=bz+d/2,back=bz-d/2,sideL=bx-w/2,sideR=bx+w/2,thick=.42,doorW=2.25,groundH=3.65,topH=5.25,totalH=9.25;
+      const houseWall=(ww,hh,dd,xx,yy,zz)=>{
+        const mesh=box(ww,hh,dd,wallMat,xx,yy,zz);
+        cameraBlockers.push(mesh);addCollider(xx,zz,ww/2,dd/2);return mesh;
+      };
+      houseWall(thick,totalH,d,sideL+thick/2,totalH/2,bz);
+      houseWall(thick,totalH,d,sideR-thick/2,totalH/2,bz);
+      houseWall(w,totalH,thick,bx,totalH/2,back+thick/2);
+      const sideWidth=(w-doorW)/2;
+      houseWall(sideWidth,groundH,thick,bx-w/2+sideWidth/2,groundH/2,front-thick/2);
+      houseWall(sideWidth,groundH,thick,bx+w/2-sideWidth/2,groundH/2,front-thick/2);
+      houseWall(doorW,.48,thick,bx,groundH-.24,front-thick/2);
+      houseWall(w,topH,thick,bx,groundH+topH/2,front-thick/2);
+      box(w,.28,d,mat(0x8c8172),bx,.05,bz,false);
+      box(w+.15,.24,d+.15,mat(0x8c8172),bx,totalH+.08,bz,false);
+      for(const [xx,zz,ww,dd] of [[bx,front,w,.28],[bx,back,w,.28],[sideL,bz,.28,d],[sideR,bz,.28,d]]){
+        box(ww,.72,dd,cream,xx,totalH+.52,zz,false);
+      }
+      box(2.65,3.42,.16,darkStone,bx,1.78,front+.08,false);
+      box(2.28,3.15,.12,wood,bx,1.62,front+.17,false);
+      box(.12,2.85,.045,woodTrim,bx-1.02,1.62,front+.245,false);
+      box(.12,2.85,.045,woodTrim,bx+1.02,1.62,front+.245,false);
+      box(2.12,.12,.045,woodTrim,bx,3.12,front+.245,false);
+      box(.07,.07,.08,mat(0xc49a50,.35),bx+.72,1.65,front+.31,false);
+      for(let step=0;step<3;step++)box(2.8-step*.16,.18,.48,mat(0x9a9184),bx,.09+step*.16,front+.48+step*.42,false);
+      for(const sx of [-1,1]){
+        box(.34,3.55,.42,cream,bx+sx*6.05,1.82,front+.08,false);
+        box(.52,.2,.55,sand,bx+sx*6.05,3.55,front+.08,false);
+        box(.52,.2,.55,sand,bx+sx*6.05,.18,front+.08,false);
+      }
+      box(w+.15,.22,.48,sand,bx,3.82,front+.08,false);
+      box(w+.15,.2,.48,sand,bx,9.35,front+.08,false);
+      for(const wx of [-3.65,3.65]){
+        box(2.25,1.85,.12,darkStone,bx+wx,6.65,front+.12,false);
+        box(1.92,1.52,.08,windowGlass,bx+wx,6.65,front+.21,false);
+        box(.12,1.68,.08,cream,bx+wx-1.02,6.65,front+.27,false);
+        box(.12,1.68,.08,cream,bx+wx+1.02,6.65,front+.27,false);
+        box(2.12,.12,.08,cream,bx+wx,7.48,front+.27,false);
+        box(2.12,.12,.08,cream,bx+wx,5.82,front+.27,false);
+        box(.07,1.5,.08,metal,bx+wx,6.65,front+.31,false);
+        box(1.9,.07,.08,metal,bx+wx,6.65,front+.31,false);
+      }
+      box(9.2,.22,1.35,sand,bx,5.15,front+.55,false);
+      box(9.2,.12,.12,metal,bx,5.72,front+1.12,false);
+      for(let rail=-4;rail<=4;rail++)box(.075,.58,.075,metal,bx+rail*1.12,5.42,front+1.12,false);
+      for(const side of [-1,1]){
+        const sx=side<0?sideL-.025:sideR+.025;
+        for(const yy of [2.2,6.5]){
+          box(.08,1.45,1.65,windowGlass,sx,yy,bz-.5,false);
+          box(.12,1.62,1.82,cream,sx,yy,bz-.5,false);
+        }
+        box(.72,.55,.62,mat(0xe4e0d6),bx+side*5.35,2.45,front-.9,false);
+        box(.5,.08,.08,metal,bx+side*5.35,2.72,front-.9,false);
+      }
+      const tank=new THREE.Mesh(new THREE.CylinderGeometry(.82,.82,1.75,16),mat(0x8a9694));
+      tank.position.set(bx+3.8,totalH+1.05,bz-2.8);tank.castShadow=true;scene.add(tank);
+      box(1.8,.12,1.8,mat(0x777d79),bx+3.8,totalH+.2,bz-2.8,false);
+      for(const sx of [-1,1]){
+        box(.9,.55,.85,mat(0x9a7654),bx+sx*3.5,.28,front+.9,false);
+        const shrub=new THREE.Mesh(new THREE.SphereGeometry(.48,10,8),mat(0x416b4c));
+        shrub.position.set(bx+sx*3.5,.88,front+.9);scene.add(shrub);
+      }
+    }
     else{
       const b=box(w,h,d,facadeMaterial,bx,h/2,bz);addCollider(bx,bz,w/2+.45,d/2+.45);cameraBlockers.push(b);
     }
-    // Window bands; leave the centre clear for the main shop doorway.
     const floors=Math.max(2,Math.floor(h/3.2));
-    if(!isMainShop){
+    if(!isMainShop&&!isPakistaniHouse){
       // Repeated balconies and roof edging add depth to otherwise flat facades.
       for(let f=0;f<Math.min(floors,5);f++){
         const fy=2+f*3.1;
