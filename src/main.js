@@ -24,8 +24,40 @@ sun.shadow.mapSize.set(2048,2048); sun.shadow.camera.left=-100; sun.shadow.camer
 scene.add(sun);
 
 const mat = (color, roughness=0.85) => new THREE.MeshStandardMaterial({color,roughness});
+
+// Procedural plaster/concrete surface: subtle grain and natural tonal variation.
+// Generated locally in the browser, so no extra image downloads are required.
+function makeFacadeMaterial(color, repeat=2.5){
+  const canvas=document.createElement('canvas');
+  canvas.width=canvas.height=256;
+  const ctx=canvas.getContext('2d');
+  const image=ctx.createImageData(256,256);
+  for(let i=0;i<image.data.length;i+=4){
+    const grain= Math.random()*22-11;
+    const stain= Math.sin((i/4/256)*.035)*2;
+    const value=Math.max(0,Math.min(255,226+grain+stain));
+    image.data[i]=value;
+    image.data[i+1]=value;
+    image.data[i+2]=value;
+    image.data[i+3]=255;
+  }
+  ctx.putImageData(image,0,0);
+  // Fine, irregular plaster pores.
+  for(let i=0;i<850;i++){
+    const x=Math.random()*256,y=Math.random()*256,r=Math.random()*1.15;
+    ctx.fillStyle=Math.random()>.5?'rgba(65,58,48,.10)':'rgba(255,255,255,.16)';
+    ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fill();
+  }
+  const texture=new THREE.CanvasTexture(canvas);
+  texture.colorSpace=THREE.SRGBColorSpace;
+  texture.wrapS=texture.wrapT=THREE.RepeatWrapping;
+  texture.repeat.set(repeat,repeat);
+  texture.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());
+  return new THREE.MeshStandardMaterial({color,map:texture,roughness:.94});
+}
+const facade=(color)=>makeFacadeMaterial(color);
 const ground = new THREE.Mesh(new THREE.PlaneGeometry(500,500),mat(0x667568)); ground.rotation.x=-Math.PI/2; ground.position.y=-0.12; ground.receiveShadow=true; scene.add(ground);
-const roadMat=mat(0x292d30), sidewalkMat=mat(0xb5aa94), lineMat=mat(0xe8dfbb), glassMat=new THREE.MeshStandardMaterial({color:0x426477,metalness:.35,roughness:.3}), buildingMats=[0xc9b99e,0xb9a78c,0xd1c7b5,0x9b927f,0xd8cbb2,0xa9aaa2].map(c=>mat(c));
+const roadMat=mat(0x292d30), sidewalkMat=mat(0xb5aa94), lineMat=mat(0xe8dfbb), glassMat=new THREE.MeshStandardMaterial({color:0x426477,metalness:.35,roughness:.3}), buildingMats=[0xc9b99e,0xb9a78c,0xd1c7b5,0x9b927f,0xd8cbb2,0xa9aaa2].map(c=>facade(c));
 const solidColliders=[];
 const cameraBlockers=[];
 function addCollider(x,z,halfX,halfZ){solidColliders.push({minX:x-halfX,maxX:x+halfX,minZ:z-halfZ,maxZ:z+halfZ});}
@@ -68,7 +100,7 @@ for(let x=-4;x<=4;x++)for(let z=-4;z<=4;z++){
     const isPakistaniHouse=x===-1&&z===0;
     const bx=x*30+15+rng(-1.2,1.2),bz=z*30+15+rng(-1.2,1.2),w=isPakistaniHouse?13:rng(10,13),d=isPakistaniHouse?12:rng(10,13),h=isPakistaniHouse?10.5:rng(8,29);
     const isMainShop=x===1&&z===0;
-    const facadeMaterial=isMainShop?mat(0xc47d55):buildingMats[Math.floor(Math.random()*buildingMats.length)];
+    const facadeMaterial=isMainShop?facade(0xc47d55):buildingMats[Math.floor(Math.random()*buildingMats.length)];
     if(isMainShop){
       mainShop={x:bx,z:bz,w,d,h};
       shopEntrances.push({x:bx,z:bz+d/2+1.25});
@@ -117,7 +149,7 @@ for(let x=-4;x<=4;x++)for(let z=-4;z<=4;z++){
     }
     else if(isPakistaniHouse){
       // Custom two-storey Peshawar-style family house with a prepared front entrance.
-      const wallMat=mat(0xd9cbb5),cream=mat(0xeee4d2),sand=mat(0xb89a75),darkStone=mat(0x655e55);
+      const wallMat=facade(0xd9cbb5),cream=facade(0xeee4d2),sand=facade(0xb89a75),darkStone=mat(0x655e55);
       const wood=mat(0x593a28),woodTrim=mat(0x8b6242),metal=mat(0x303b3d,.55),windowGlass=new THREE.MeshStandardMaterial({color:0x35596b,metalness:.25,roughness:.28});
       const front=bz+d/2,back=bz-d/2,sideL=bx-w/2,sideR=bx+w/2,thick=.42,doorW=2.25,groundH=3.65,topH=5.25,totalH=9.25;
       const houseWall=(ww,hh,dd,xx,yy,zz)=>{
