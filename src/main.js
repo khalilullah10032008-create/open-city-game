@@ -104,7 +104,7 @@ for(let x=-4;x<=4;x++)for(let z=-4;z<=4;z++){
     // Place each building in the middle of its city block, safely between roads.
     const isPakistaniHouse=x===-1&&z===0;
     const bx=x*30+15+rng(-1.2,1.2),bz=z*30+15+rng(-1.2,1.2),w=isPakistaniHouse?13:rng(10,13),d=isPakistaniHouse?12:rng(10,13),h=isPakistaniHouse?10.5:rng(8,29);
-    const frontAngle=([0,Math.PI/2,Math.PI,-Math.PI/2])[(Math.abs(x*7+z*11)+((x-z+8)%4)+4)%4];
+    const frontAngle=([0,Math.PI/2,Math.PI,-Math.PI/2])[(((x*17+z*31)%4)+4)%4];
     const isMainShop=x===1&&z===0;
     const facadeMaterial=isMainShop?facade(0xc47d55):buildingMats[Math.floor(Math.random()*buildingMats.length)];
     if(isMainShop){
@@ -229,18 +229,18 @@ for(let x=-4;x<=4;x++)for(let z=-4;z<=4;z++){
       for(let f=0;f<Math.min(floors,5);f++){
         const fy=2+f*3.1;
         if(fy>h-1)continue;
-        const localFront=d/2+.52,frontX=bx+Math.sin(frontAngle)*localFront,frontZ=bz+Math.cos(frontAngle)*localFront;
-        balconySlabMatrices.push(orientedDetailMatrix(frontX,fy-.68,frontZ,bx,bz,frontAngle));
-        balconyRailMatrices.push(orientedDetailMatrix(frontX+Math.sin(frontAngle)*.34,fy-.12,frontZ+Math.cos(frontAngle)*.34,bx,bz,frontAngle));
-        for(const side of [-1,1])balconySideMatrices.push(orientedDetailMatrix(frontX+Math.cos(frontAngle)*side*1.12,fy-.12,frontZ-Math.sin(frontAngle)*side*1.12,bx,bz,frontAngle));
+        const localFront=d/2+.52;
+        balconySlabMatrices.push(orientedDetailMatrix(bx,fy-.68,bz+localFront,bx,bz,frontAngle));
+        balconyRailMatrices.push(orientedDetailMatrix(bx,fy-.12,bz+localFront+.34,bx,bz,frontAngle));
+        for(const side of [-1,1])balconySideMatrices.push(orientedDetailMatrix(bx+side*1.12,fy-.12,bz+localFront,bx,bz,frontAngle));
       }
-      roofTrimMatrices.push(orientedDetailMatrix(bx+Math.sin(frontAngle)*d/2,h+.12,bz+Math.cos(frontAngle)*d/2,bx,bz,frontAngle));
+      roofTrimMatrices.push(orientedDetailMatrix(bx,h+.12,bz+d/2,bx,bz,frontAngle));
     }
     for(let f=0;f<floors;f++){
       const y=2+f*3.1;if(y>h-1)continue;
       for(let wx=-1;wx<=1;wx++){
         if(isMainShop&&wx===0&&y<4.2)continue;
-        windowMatrices.push(orientedDetailMatrix(bx+wx*w*.27*Math.cos(frontAngle)+Math.sin(frontAngle)*(d/2+.05),y,bz-wx*w*.27*Math.sin(frontAngle)+Math.cos(frontAngle)*(d/2+.05),bx,bz,frontAngle));
+        windowMatrices.push(orientedDetailMatrix(bx+wx*w*.27,y,bz+d/2+.05,bx,bz,frontAngle));
       }
     }
     if(h>18){box(w*.45,.7,d*.45,mat(0x77756c),bx,h+.35,bz,false);}
