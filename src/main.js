@@ -291,14 +291,21 @@ for(const side of [-1,1]){
 }
 const nose=sphere(headGroup,new THREE.ConeGeometry(.045,.11,8),skin,0,-.025,-.285);nose.rotation.x=-Math.PI/2;
 const hips=sphere(player,new THREE.BoxGeometry(.55,.22,.34),pants,0,.91,0);
-const limb=(parent,x,y,length,width,material)=>{const pivot=new THREE.Group();pivot.position.set(x,y,0);parent.add(pivot);const part=sphere(pivot,new THREE.CapsuleGeometry(width,length,4,10),material,0,-length*.48,0);return pivot;};
-const legs=[],arms=[];
+const legs=[],arms=[],lowerLegs=[],lowerArms=[];
 for(const side of [-1,1]){
-  const leg=limb(player,side*.19,.91,.72,.13,pants);legs.push(leg);
-  sphere(leg,new THREE.BoxGeometry(.27,.15,.43),shoe,0,-.75,-.07);
-  const arm=limb(player,side*.48,1.76,.65,.105,jacket);arm.rotation.z=side*.10;arms.push(arm);
-  sphere(arm,new THREE.SphereGeometry(.115,10,8),skin,0,-.72,0);
-  sphere(player,new THREE.BoxGeometry(.12,.1,.38),mat(0x9a8055),side*.22,.84,-.01);
+  // Upper and lower limbs pivot independently at the knee and elbow.
+  const leg=new THREE.Group();leg.position.set(side*.19,.91,0);player.add(leg);legs.push(leg);
+  sphere(leg,new THREE.CapsuleGeometry(.13,.38,4,10),pants,0,-.2,0);
+  sphere(leg,new THREE.SphereGeometry(.125,10,8),pants,0,-.41,0);
+  const shin=new THREE.Group();shin.position.set(0,-.42,0);leg.add(shin);lowerLegs.push(shin);
+  sphere(shin,new THREE.CapsuleGeometry(.105,.38,4,10),pants,0,-.2,0);
+  sphere(shin,new THREE.BoxGeometry(.27,.14,.43),shoe,0,-.43,-.07);
+  const arm=new THREE.Group();arm.position.set(side*.48,1.76,0);arm.rotation.z=side*.1;player.add(arm);arms.push(arm);
+  sphere(arm,new THREE.CapsuleGeometry(.105,.34,4,10),jacket,0,-.17,0);
+  sphere(arm,new THREE.SphereGeometry(.105,10,8),jacket,0,-.36,0);
+  const forearm=new THREE.Group();forearm.position.set(0,-.36,0);arm.add(forearm);lowerArms.push(forearm);
+  sphere(forearm,new THREE.CapsuleGeometry(.085,.3,4,10),jacket,0,-.15,0);
+  sphere(forearm,new THREE.SphereGeometry(.11,10,8),skin,0,-.32,0);
 }
 player.position.set(0,0,8);player.rotation.y=Math.PI;
 let walkPhase=0,playerMoving=false;
@@ -564,7 +571,7 @@ function actorBlockedAt(x,z,radius,ignore,includeCrowd=true){
 const keys={};let driving=false,firstPerson=false,heading=0,carSpeed=0,camYaw=0,camPitch=.22,dragging=false,lastX=0,lastY=0;
 const toast=document.querySelector('#toast'),mode=document.querySelector('#mode'),speedEl=document.querySelector('#speed'),crosshair=document.querySelector('#crosshair');
 let toastTimer;function notify(s){toast.textContent=s;toast.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>toast.classList.remove('show'),1900);}
-addEventListener('keydown',e=>{if(e.code==='Space'){e.preventDefault();if(!driving&&!insideShop&&player.position.y<=0.001){player.userData.jumpVelocity=7.2;player.userData.jumpForwardVelocity=4.0;notify('Jump!');}}keys[e.code]=true;if(e.code==='KeyV'){firstPerson=!firstPerson;notify(firstPerson?'FIRST-PERSON CAMERA':'THIRD-PERSON CAMERA');}if(e.code==='KeyE'){if(insideShop){insideShop=false;if(activeShopEntrance)player.position.set(activeShopEntrance.x,0,activeShopEntrance.z+1.4);activeShopEntrance=null;notify('You left the shop');}else if(!driving&&shopEntrances.some(shop=>Math.hypot(player.position.x-shop.x,player.position.z-shop.z)<3.2)){activeShopEntrance=shopEntrances[0];insideShop=true;player.position.set(mainShop.x,0,mainShop.z+mainShop.d/2-2.0);player.rotation.y=Math.PI;notify('Welcome to the shop · Explore inside');}else if(!driving&&player.position.distanceTo(car.position)<5){driving=true;notify('You entered the vehicle');}else if(driving){driving=false;player.position.copy(car.position).add(new THREE.Vector3(2,0,0));notify('You left the vehicle');}}});
+addEventListener('keydown',e=>{if(e.code==='Space'){e.preventDefault();if(!driving&&!insideShop&&player.position.y<=0.001){player.userData.jumpVelocity=9.5;player.userData.jumpForwardVelocity=5.0;notify('Jump!');}}keys[e.code]=true;if(e.code==='KeyV'){firstPerson=!firstPerson;notify(firstPerson?'FIRST-PERSON CAMERA':'THIRD-PERSON CAMERA');}if(e.code==='KeyE'){if(insideShop){insideShop=false;if(activeShopEntrance)player.position.set(activeShopEntrance.x,0,activeShopEntrance.z+1.4);activeShopEntrance=null;notify('You left the shop');}else if(!driving&&shopEntrances.some(shop=>Math.hypot(player.position.x-shop.x,player.position.z-shop.z)<3.2)){activeShopEntrance=shopEntrances[0];insideShop=true;player.position.set(mainShop.x,0,mainShop.z+mainShop.d/2-2.0);player.rotation.y=Math.PI;notify('Welcome to the shop · Explore inside');}else if(!driving&&player.position.distanceTo(car.position)<5){driving=true;notify('You entered the vehicle');}else if(driving){driving=false;player.position.copy(car.position).add(new THREE.Vector3(2,0,0));notify('You left the vehicle');}}});
 addEventListener('keyup',e=>keys[e.code]=false);
 renderer.domElement.addEventListener('pointerdown',e=>{dragging=true;lastX=e.clientX;lastY=e.clientY;renderer.domElement.setPointerCapture(e.pointerId);});
 renderer.domElement.addEventListener('pointerup',()=>dragging=false);
@@ -664,9 +671,9 @@ function animate(){requestAnimationFrame(animate);const dt=Math.min(clock.getDel
    if(car.position.x===beforeX&&car.position.z===beforeZ){
      carSpeed=0;
    }
-   player.position.copy(car.position);
+   player.position.copy(car.position);player.rotation.y=car.rotation.y;player.scale.set(.78,.68,.78);legs[0].rotation.x=1.05;legs[1].rotation.x=1.05;lowerLegs[0].rotation.x=-1.05;lowerLegs[1].rotation.x=-1.05;arms[0].rotation.x=1.05;arms[1].rotation.x=1.05;lowerArms[0].rotation.x=-.9;lowerArms[1].rotation.x=-.9;
  }
- else{const move=new THREE.Vector3((keys.KeyD?1:0)-(keys.KeyA?1:0),0,(keys.KeyS?1:0)-(keys.KeyW?1:0));playerMoving=move.lengthSq()>0;if(playerMoving){move.normalize().applyAxisAngle(new THREE.Vector3(0,1,0),camYaw);const velocity=keys.ShiftLeft?8.5:4.7;const step=move.clone().multiplyScalar(velocity*dt);moveWithCollision(player,step.x,step.z,.48);heading=Math.atan2(-move.x,-move.z);player.rotation.y=THREE.MathUtils.damp(player.rotation.y,heading,12,dt);}const gait=keys.ShiftLeft?11:8;walkPhase+=dt*gait*(playerMoving?1:0);const swing=playerMoving?Math.sin(walkPhase)*.62:0;legs[0].rotation.x=swing;legs[1].rotation.x=-swing;arms[0].rotation.x=-swing*.8;arms[1].rotation.x=swing*.8;player.userData.jumpVelocity=(player.userData.jumpVelocity||0)-20*dt;player.position.y=Math.max(0,player.position.y+player.userData.jumpVelocity*dt);if(player.position.y===0){player.userData.jumpVelocity=0;player.userData.jumpForwardVelocity=0;}else if(player.userData.jumpForwardVelocity){const jumpStep=player.userData.jumpForwardVelocity*dt;moveWithCollision(player,-Math.sin(player.rotation.y)*jumpStep,-Math.cos(player.rotation.y)*jumpStep,.48);player.userData.jumpForwardVelocity*=Math.exp(-1.8*dt);}torso.rotation.z=playerMoving?Math.sin(walkPhase)*.025:0;headGroup.rotation.y=THREE.MathUtils.damp(headGroup.rotation.y,0,5,dt);}
+ else{player.scale.set(1,1,1);const move=new THREE.Vector3((keys.KeyD?1:0)-(keys.KeyA?1:0),0,(keys.KeyS?1:0)-(keys.KeyW?1:0));playerMoving=move.lengthSq()>0;if(playerMoving){move.normalize().applyAxisAngle(new THREE.Vector3(0,1,0),camYaw);const velocity=keys.ShiftLeft?8.5:4.7;const step=move.clone().multiplyScalar(velocity*dt);moveWithCollision(player,step.x,step.z,.48);heading=Math.atan2(-move.x,-move.z);player.rotation.y=THREE.MathUtils.damp(player.rotation.y,heading,12,dt);}const gait=keys.ShiftLeft?11:8;walkPhase+=dt*gait*(playerMoving?1:0);const swing=playerMoving?Math.sin(walkPhase)*.62:0;const airborne=player.position.y>.02;legs[0].rotation.x=airborne?-.42:swing;legs[1].rotation.x=airborne?-.42:-swing;lowerLegs[0].rotation.x=airborne?1.05:0;lowerLegs[1].rotation.x=airborne?1.05:0;arms[0].rotation.x=airborne?-.95:-swing*.8;arms[1].rotation.x=airborne?-.95:swing*.8;lowerArms[0].rotation.x=airborne?-.25:0;lowerArms[1].rotation.x=airborne?-.25:0;player.userData.jumpVelocity=(player.userData.jumpVelocity||0)-22*dt;player.position.y=Math.max(0,player.position.y+player.userData.jumpVelocity*dt);if(player.position.y===0){player.userData.jumpVelocity=0;player.userData.jumpForwardVelocity=0;}else if(player.userData.jumpForwardVelocity){const jumpStep=player.userData.jumpForwardVelocity*dt;moveWithCollision(player,-Math.sin(player.rotation.y)*jumpStep,-Math.cos(player.rotation.y)*jumpStep,.48);player.userData.jumpForwardVelocity*=Math.exp(-1.5*dt);}torso.rotation.z=playerMoving?Math.sin(walkPhase)*.025:0;torso.rotation.x=airborne?-.12:0;headGroup.rotation.x=airborne?.08:0;headGroup.rotation.y=THREE.MathUtils.damp(headGroup.rotation.y,0,5,dt);}
  // Resolve impacts with separation and momentum, so struck actors move instead of freezing.
  const actors=[];
  for(const t of trafficCars)actors.push({object:t.vehicle,radius:t.vehicle.userData.collisionRadius,mass:t.vehicle.userData.mass,kind:'traffic'});
