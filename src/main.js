@@ -400,7 +400,39 @@ for(const side of [-1,1]){
   sphere(forearm,new THREE.CapsuleGeometry(.085,.3,4,10),jacket,0,-.15,0);
   sphere(forearm,new THREE.SphereGeometry(.11,10,8),skin,0,-.32,0);
 }
+
 player.position.set(0,0,8);player.rotation.y=Math.PI;
+// Simple fictional weapon props attached to the player's right hand.
+const weaponRoot=new THREE.Group();weaponRoot.position.set(.48,1.48,-.34);player.add(weaponRoot);
+const weaponMetal=mat(0x252b30,.48),weaponGrip=mat(0x4a3025),weaponAccent=mat(0x777f82,.5);
+let weaponMeshes=[];
+function buildWeapon(kind){
+  weaponMeshes.forEach(m=>weaponRoot.remove(m));weaponMeshes=[];
+  const add=(geo,material,x,y,z)=>{const m=new THREE.Mesh(geo,material);m.position.set(x,y,z);weaponRoot.add(m);weaponMeshes.push(m);return m;};
+  if(kind===0){
+    add(new THREE.BoxGeometry(.16,.17,.48),weaponMetal,0,0,0);
+    add(new THREE.BoxGeometry(.12,.25,.14),weaponGrip,0,-.18,.12);
+    add(new THREE.CylinderGeometry(.035,.035,.42,8),weaponMetal,0,.015,-.42).rotation.x=Math.PI/2;
+  }else if(kind===1){
+    add(new THREE.BoxGeometry(.19,.2,.72),weaponMetal,0,.02,-.08);
+    add(new THREE.BoxGeometry(.14,.32,.18),weaponGrip,0,-.22,.1);
+    add(new THREE.CylinderGeometry(.04,.04,.55,8),weaponMetal,0,.015,-.62).rotation.x=Math.PI/2;
+    add(new THREE.BoxGeometry(.12,.22,.2),weaponMetal,0,-.19,-.12);
+  }else{
+    add(new THREE.BoxGeometry(.2,.2,.95),weaponMetal,0,.02,-.12);
+    add(new THREE.BoxGeometry(.15,.3,.2),weaponGrip,0,-.2,.12);
+    add(new THREE.CylinderGeometry(.055,.055,.68,8),weaponAccent,0,.02,-.72).rotation.x=Math.PI/2;
+    add(new THREE.BoxGeometry(.17,.12,.32),weaponGrip,0,-.08,-.38);
+  }
+}
+const weaponData=[
+  {name:'PISTOL',capacity:12,ammo:12,damage:50,delay:360,reload:1.25},
+  {name:'SMG',capacity:30,ammo:30,damage:25,delay:115,reload:1.7},
+  {name:'SHOTGUN',capacity:6,ammo:6,damage:85,delay:780,reload:2.0}
+];
+let weaponIndex=0,reloading=false,reloadEnds=0,lastShot=0;
+buildWeapon(weaponIndex);
+
 let walkPhase=0,playerMoving=false;
 // Player's parked car
 const car=new THREE.Group();scene.add(car);car.position.set(4,0,4);
@@ -616,7 +648,7 @@ function makePedestrian(index){
   if(along==='z')person.position.set(road+lane*6.95,0,start);
   else person.position.set(start,0,road+lane*6.95);
   person.rotation.y=along==='z'?(lane>0?Math.PI:0):(lane>0?Math.PI/2:-Math.PI/2);
-  pedestrians.push({person,along,direction:index%2===0?1:-1,speed:0.65+(index%4)*.16,phase:index*.8,leftLeg,rightLeg,leftArm,rightArm});
+  pedestrians.push({person,along,direction:index%2===0?1:-1,speed:0.65+(index%4)*.16,phase:index*.8,leftLeg,rightLeg,leftArm,rightArm,health:100,dead:false});
 }
 for(let i=0;i<12;i++)makePedestrian(i);
 
@@ -656,9 +688,71 @@ function actorBlockedAt(x,z,radius,ignore,includeCrowd=true){
   // the player and car, so pedestrians/traffic cannot deadlock one another.
   if(includeCrowd){
     for(const t of trafficCars)if(overlaps(t.vehicle,t.vehicle.userData.collisionRadius))return true;
-    for(const p of pedestrians)if(overlaps(p.person,p.person.userData.collisionRadius))return true;
+    for(const p of pedestrians)if(!p.dead&&overlaps(p.person,p.person.userData.collisionRadius))return true;
   }
   return false;
+}
+
+
+const weaponHud=document.querySelector('#weapon-hud');
+const ammoHud=document.querySelector('#ammo-count');
+const weaponNameHud=document.querySelector('#weapon-name');
+const aimRaycaster=new THREE.Raycaster();
+const aimCenter=new THREE.Vector2(0,0);
+const shotEffects=[];
+function updateWeaponHud(){
+  const w=weaponData[weaponIndex];
+  weaponNameHud.textContent=w.name;
+  ammoHud.textContent=reloading?'RELOADING…':w.ammo+' / '+w.capacity;
+}
+function switchWeapon(){
+  if(driving||insideShop)return;
+  weaponIndex=(weaponIndex+1)%weaponData.length;
+  reloading=false;buildWeapon(weaponIndex);updateWeaponHud();
+  notify('Weapon: '+weaponData[weaponIndex].name);
+}
+function reloadWeapon(){
+  if(driving||insideShop||reloading)return;
+  const w=weaponData[weaponIndex];
+  if(w.ammo===w.capacity){notify('Magazine is already full');return;}
+  reloading=true;reloadEnds=performance.now()+w.reload*1000;
+  updateWeaponHud();notify('Reloading '+w.name+'…');
+}
+function makeShotLine(start,end){
+  const geometry=new THREE.BufferGeometry().setFromPoints([start,end]);
+  const line=new THREE.Line(geometry,new THREE.LineBasicMaterial({color:0xffd27a,transparent:true,opacity:.9}));
+  scene.add(line);shotEffects.push({object:line,life:.075});
+}
+function fireWeapon(){
+  if(driving||insideShop||reloading)return;
+  const w=weaponData[weaponIndex],now=performance.now();
+  if(now-lastShot<w.delay)return;
+  if(w.ammo<=0){notify('Out of ammo · Press R to reload');return;}
+  lastShot=now;w.ammo--;updateWeaponHud();
+  camera.updateMatrixWorld();
+  aimRaycaster.setFromCamera(aimCenter,camera);
+  aimRaycaster.far=95;
+  const targets=[];
+  for(const p of pedestrians){if(!p.dead&&p.person.visible)targets.push(...p.person.children);}
+  const hits=aimRaycaster.intersectObjects(targets,true);
+  const start=player.position.clone().add(new THREE.Vector3(0,1.45,0));
+  let end=aimRaycaster.ray.origin.clone().addScaledVector(aimRaycaster.ray.direction,55);
+  if(hits.length){
+    const hit=hits[0];
+    end=hit.point.clone();
+    let target=pedestrians.find(p=>!p.dead&&p.person.visible&&(p.person===hit.object||p.person.children.some(c=>c===hit.object||c.getObjectById(hit.object.id))));
+    if(target){
+      target.health-=w.damage;
+      target.person.rotation.y=Math.atan2(start.x-target.person.position.x,start.z-target.person.position.z);
+      target.person.userData.vx+=(target.person.position.x-start.x)*.65;
+      target.person.userData.vz+=(target.person.position.z-start.z)*.65;
+      if(target.health<=0){
+        target.dead=true;target.person.visible=false;
+        notify('NPC defeated');
+      }else notify('NPC hit · '+target.health+' health left');
+    }
+  }
+  makeShotLine(start,end);
 }
 
 const keys={};let driving=false,firstPerson=false,heading=0,carSpeed=0,camYaw=0,camPitch=.22,dragging=false,lastX=0,lastY=0;
@@ -666,8 +760,10 @@ const toast=document.querySelector('#toast'),mode=document.querySelector('#mode'
 let toastTimer;function notify(s){toast.textContent=s;toast.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>toast.classList.remove('show'),1900);}
 addEventListener('keydown',e=>{if(e.code==='Space'){e.preventDefault();if(!driving&&!insideShop&&player.position.y<=0.001){player.userData.jumpVelocity=9.5;player.userData.jumpForwardVelocity=5.0;notify('Jump!');}}keys[e.code]=true;if(e.code==='KeyV'){firstPerson=!firstPerson;notify(firstPerson?'FIRST-PERSON CAMERA':'THIRD-PERSON CAMERA');}if(e.code==='KeyE'){if(insideShop){insideShop=false;if(activeShopEntrance)player.position.set(activeShopEntrance.x,0,activeShopEntrance.z+1.4);activeShopEntrance=null;notify('You left the shop');}else if(!driving&&shopEntrances.some(shop=>Math.hypot(player.position.x-shop.x,player.position.z-shop.z)<3.2)){activeShopEntrance=shopEntrances[0];insideShop=true;player.position.set(mainShop.x,0,mainShop.z+mainShop.d/2-2.0);player.rotation.y=Math.PI;notify('Welcome to the shop · Explore inside');}else if(!driving&&player.position.distanceTo(car.position)<5){driving=true;firstPerson=false;camYaw=0;camPitch=.24;cameraSafeDistance=0;notify('You entered the vehicle · Third-person camera');}else if(driving){driving=false;player.position.copy(car.position).add(new THREE.Vector3(2,0,0));notify('You left the vehicle');}}});
 addEventListener('keyup',e=>keys[e.code]=false);
+addEventListener('keydown',e=>{if(e.repeat)return;if(e.code==='KeyQ')switchWeapon();if(e.code==='KeyR')reloadWeapon();});
 renderer.domElement.addEventListener('pointerdown',e=>{dragging=true;lastX=e.clientX;lastY=e.clientY;renderer.domElement.setPointerCapture(e.pointerId);});
 renderer.domElement.addEventListener('pointerup',()=>dragging=false);
+renderer.domElement.addEventListener('click',e=>{if(e.button===0)fireWeapon();});
 renderer.domElement.addEventListener('pointermove',e=>{if(!dragging)return;camYaw-=(e.clientX-lastX)*.005;camPitch=THREE.MathUtils.clamp(camPitch+(e.clientY-lastY)*.003,-.15,1.05);lastX=e.clientX;lastY=e.clientY;});
 const clock=new THREE.Clock();const forward=new THREE.Vector3(),desiredCam=new THREE.Vector3();
 const cameraRaycaster=new THREE.Raycaster();
@@ -691,7 +787,7 @@ function placeCameraWithCollision(target,desired,dt){
   camera.position.copy(target).addScaledVector(cameraDirection,Math.min(cameraSafeDistance,desiredDistance,wantedDistance));
 }
 function animate(){requestAnimationFrame(animate);const dt=Math.min(clock.getDelta(),.04);
- // Open the shop door as the player approaches; close it after they move away.
+ // Complete weapon reloads and fade temporary shot tracers.\n if(reloading&&performance.now()>=reloadEnds){const w=weaponData[weaponIndex];w.ammo=w.capacity;reloading=false;updateWeaponHud();notify('Reload complete');}\n for(let i=shotEffects.length-1;i>=0;i--){const fx=shotEffects[i];fx.life-=dt;fx.object.material.opacity=Math.max(0,fx.life/.075);if(fx.life<=0){scene.remove(fx.object);fx.object.geometry.dispose();fx.object.material.dispose();shotEffects.splice(i,1);}}\n // Open the shop door as the player approaches; close it after they move away.
  if(shopDoor&&!driving&&!insideShop){
    const distance=Math.hypot(player.position.x-shopDoor.entrance.x,player.position.z-shopDoor.entrance.z);
    shopDoor.target=distance<2.35?Math.PI/2:0;
@@ -702,6 +798,7 @@ function animate(){requestAnimationFrame(animate);const dt=Math.min(clock.getDel
  }
  // Animate pedestrians along the pavements.
  for(const p of pedestrians){
+   if(p.dead)continue;
    const distance=p.speed*dt*p.direction;
    if(p.along==='z'){
      const nextZ=p.person.position.z+distance+p.person.userData.vz*dt;
@@ -770,7 +867,7 @@ function animate(){requestAnimationFrame(animate);const dt=Math.min(clock.getDel
  // Resolve impacts with separation and momentum, so struck actors move instead of freezing.
  const actors=[];
  for(const t of trafficCars)actors.push({object:t.vehicle,radius:t.vehicle.userData.collisionRadius,mass:t.vehicle.userData.mass,kind:'traffic'});
- for(const p of pedestrians)actors.push({object:p.person,radius:p.person.userData.collisionRadius,mass:1,kind:'pedestrian'});
+ for(const p of pedestrians)if(!p.dead)actors.push({object:p.person,radius:p.person.userData.collisionRadius,mass:1,kind:'pedestrian'});
  actors.push({object:car,radius:1.25,mass:5,kind:'playerCar'});
  if(!driving)actors.push({object:player,radius:.48,mass:1.2,kind:'player'});
  const carVx=-Math.sin(car.rotation.y)*carSpeed,carVz=-Math.cos(car.rotation.y)*carSpeed;
@@ -796,8 +893,8 @@ function animate(){requestAnimationFrame(animate);const dt=Math.min(clock.getDel
  if(firstPerson){const angle=driving?car.rotation.y:player.rotation.y;camera.position.copy(target).add(new THREE.Vector3(0,driving?1.0:.25,0));camera.position.x-=Math.sin(angle+camYaw)*.2;camera.position.z-=Math.cos(angle+camYaw)*.2;camera.rotation.set(-camPitch,angle+camYaw,0,'YXZ');}
  else{const dist=driving?10.5:7;const followYaw=camYaw+(driving?car.rotation.y:0);desiredCam.set(Math.sin(followYaw)*dist,driving?4.0+camPitch*3:2.5+camPitch*4,Math.cos(followYaw)*dist).add(target);const smoothedCam=camera.position.clone().lerp(desiredCam,1-Math.exp(-5*dt));placeCameraWithCollision(target,smoothedCam,dt);camera.lookAt(target);}
  speedEl.textContent=String(Math.round(Math.abs(carSpeed)*3.6)).padStart(3,'0');mode.textContent=(driving?'DRIVING':'ON FOOT')+' · '+(firstPerson?'FIRST PERSON':'THIRD PERSON');crosshair.style.display=firstPerson?'block':'none';
- renderer.render(scene,camera);
+ weaponHud.style.display=(!driving&&!insideShop)?'block':'none';\n renderer.render(scene,camera);
 }
 animate();document.querySelector('#loading').classList.add('hidden');
 addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);});
-notify('Explore the city · Find the red car and press E');
+updateWeaponHud();notify('Explore · Click to fire · Q change weapon · R reload');
