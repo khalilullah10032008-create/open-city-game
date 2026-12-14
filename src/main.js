@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import './style.css';
 
 const app = document.querySelector('#app');
@@ -282,6 +283,68 @@ for(const x of [-1,1])for(const z of [-1.35,1.35]){
 }
 for(const x of [-.72,.72]){const light=new THREE.Mesh(new THREE.BoxGeometry(.35,.18,.06),mat(0xffe9b0));light.position.set(x,.92,-2.13);car.add(light);}
 car.rotation.y=0;
+
+// Load the downloaded five-house development and use its compact car as the player vehicle.
+// The GLB stays in public/models so local development works without committing the 55 MB asset.
+const assetLoader=new GLTFLoader();
+assetLoader.load('/models/5_lots_terrace_houses.glb',(gltf)=>{
+  const development=gltf.scene;
+  development.updateMatrixWorld(true);
+  const embeddedCar=development.getObjectByName('Compact Car 24 - FU - 014');
+  if(embeddedCar){
+    const carBounds=new THREE.Box3().setFromObject(embeddedCar);
+    const carCenter=carBounds.getCenter(new THREE.Vector3());
+    const carAxis=new THREE.Vector3().setFromMatrixColumn(embeddedCar.matrixWorld,0).normalize();
+    const alignYaw=-Math.PI/2-Math.atan2(carAxis.z,carAxis.x);
+    const normalizeCar=new THREE.Matrix4().makeRotationY(alignYaw).multiply(
+      new THREE.Matrix4().makeTranslation(-carCenter.x,-carBounds.min.y,-carCenter.z)
+    );
+    const importedCar=new THREE.Group();
+    embeddedCar.traverse(source=>{
+      if(!source.isMesh)return;
+      const geometry=source.geometry.clone();
+      geometry.applyMatrix4(source.matrixWorld);
+      geometry.applyMatrix4(normalizeCar);
+      const mesh=new THREE.Mesh(geometry,source.material);
+      mesh.castShadow=true;
+      mesh.receiveShadow=true;
+      importedCar.add(mesh);
+    });
+    const importedBounds=new THREE.Box3().setFromObject(importedCar);
+    const importedSize=importedBounds.getSize(new THREE.Vector3());
+    importedCar.scale.setScalar(4.3/Math.max(importedSize.x,importedSize.z));
+    while(car.children.length)car.remove(car.children[0]);
+    carWheels.length=0;
+    car.add(importedCar);
+    embeddedCar.visible=false;
+  }else{
+    console.warn('The imported development did not contain the expected compact car node.');
+  }
+
+  // Place the complete five-house development beyond the northern city road.
+  // It is scaled to fit the existing world and centered on its own site.
+  const siteBounds=new THREE.Box3().setFromObject(development);
+  const siteCenter=siteBounds.getCenter(new THREE.Vector3());
+  const siteScale=0.68;
+  const sitePlacement=new THREE.Group();
+  sitePlacement.add(development);
+  sitePlacement.scale.setScalar(siteScale);
+  sitePlacement.position.set(-siteCenter.x*siteScale,-siteBounds.min.y*siteScale,-205-siteCenter.z*siteScale);
+  development.traverse(object=>{
+    if(object.isMesh){
+      object.castShadow=false;
+      object.receiveShadow=false;
+      object.frustumCulled=true;
+    }
+  });
+  scene.add(sitePlacement);
+  // A short access road joins the development to the existing north-south road.
+  box(12,.08,31.2,roadMat,0,.03,-165.6,false);
+  console.info('Five-house development and imported player car loaded.');
+},undefined,error=>{
+  console.error('Could not load /models/5_lots_terrace_houses.glb',error);
+  notify('3D model could not load · Check public/models');
+});
 
 // Mixed city traffic: sedans, vans, buses and motorcycles share the road lanes.
 const trafficCars=[];
