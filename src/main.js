@@ -643,13 +643,22 @@ assetLoader.load('/models/5_lots_terrace_houses.glb',(gltf)=>{
   while(car.children.length)car.remove(car.children[0]);
   carWheels.length=0;
   car.add(detailedCar);
-  wheelParts.forEach(({mesh,center})=>{
-    const pivot=new THREE.Group();
-    pivot.position.set(center.x-carCenter.x, center.y, center.z-carCenter.z);
-    pivot.userData.front=center.z<carCenter.z;
+  // Tyre rubber and metal rims are separate material meshes. Put both
+  // pieces for each corner on the SAME axle pivot, at the tyre's true centre.
+  const axlePivots=new Map();
+  wheelParts.forEach(({mesh,center,cluster})=>{
+    let pivot=axlePivots.get(cluster);
+    if(!pivot){
+      const axleCenter=wheelClusters[cluster];
+      pivot=new THREE.Group();
+      pivot.position.set(axleCenter.x-carCenter.x,center.y-carCenter.y,axleCenter.z-carCenter.z);
+      pivot.userData.front=axleCenter.z<carCenter.z;
+      detailedCar.add(pivot);
+      axlePivots.set(cluster,pivot);
+      carWheels.push({pivot,wheel:null,front:pivot.userData.front});
+    }
+    mesh.position.set(wheelClusters[cluster].x-center.x, pivot.position.y-(center.y-carCenter.y), wheelClusters[cluster].z-center.z);
     pivot.add(mesh);
-    detailedCar.add(pivot);
-    carWheels.push({pivot,wheel:mesh,front:pivot.userData.front});
   });
   console.info('Detailed compact car loaded with '+wheelParts.length+' articulated wheel parts. Five-house development was not added.');
 },undefined,error=>{
@@ -951,7 +960,7 @@ function animate(){requestAnimationFrame(animate);const dt=Math.min(clock.getDel
    car.rotation.y+=steer*steeringLimit*reverseDirection*dt*(1.5+speedFactor*1.5);
    for(const wheel of carWheels){
      wheel.pivot.rotation.y=wheel.front? steer*steeringLimit:0;
-     wheel.wheel.rotation.x-=carSpeed*dt/0.42;
+     wheel.pivot.rotation.x-=carSpeed*dt/0.42;
    }
    const carDx=-Math.sin(car.rotation.y)*carSpeed*dt;
    const carDz=-Math.cos(car.rotation.y)*carSpeed*dt;
