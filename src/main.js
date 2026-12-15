@@ -532,6 +532,22 @@ assetLoader.load('/models/5_lots_terrace_houses.glb',(gltf)=>{
   const allBounds=new THREE.Box3();
   sourceCar.traverse(source=>{
     if(!source.isMesh)return;
+    // Repaint only exterior body panels. Preserve glass, tyres, rims,
+    // lights, grille, trim and all other imported materials.
+    const paintPartPattern=/(paint|body|bonnet|hood|fender|door|bumper|exterior|shell)/i;
+    const detailPartPattern=/(glass|window|windshield|wheel|tyre|tire|rim|light|lamp|grille|chrome|metal|rubber|seat|interior|shadow)/i;
+    const partLabel=(source.name||'')+' '+(Array.isArray(source.material)?source.material.map(m=>m?.name||'').join(' '):(source.material?.name||''));
+    if(paintPartPattern.test(partLabel)&&!detailPartPattern.test(partLabel)){
+      const repaint=(material)=>{
+        if(!material)return material;
+        const painted=material.clone();
+        if(painted.color)painted.color.set(0x176b3a);
+        painted.metalness=Math.max(painted.metalness||0,0.28);
+        painted.roughness=Math.min(painted.roughness??0.5,0.38);
+        return painted;
+      };
+      source.material=Array.isArray(source.material)?source.material.map(repaint):repaint(source.material);
+    }
     const geometry=source.geometry.clone();
     geometry.applyMatrix4(source.matrixWorld);
     geometry.applyMatrix4(normalize);
