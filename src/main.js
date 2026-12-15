@@ -532,36 +532,9 @@ assetLoader.load('/models/5_lots_terrace_houses.glb',(gltf)=>{
   const allBounds=new THREE.Box3();
   sourceCar.traverse(source=>{
     if(!source.isMesh)return;
-    // Repaint only exterior body panels. Preserve glass, tyres, rims,
-    // lights, grille, trim and all other imported materials.
-    const paintPartPattern=/(paint|body|bonnet|hood|fender|door|bumper|exterior|shell)/i;
-    const detailPartPattern=/(glass|window|windshield|wheel|tyre|tire|rim|light|lamp|grille|chrome|metal|rubber|seat|interior|shadow)/i;
-    const materials=Array.isArray(source.material)?source.material:[source.material];
-    const materialLabels=materials.map(m=>m?.name||'').join(' ');
-    const partLabel=(source.name||'')+' '+materialLabels;
-    const partBox=new THREE.Box3().setFromObject(source);
-    const partSize=partBox.getSize(new THREE.Vector3());
-    const partCenter=partBox.getCenter(new THREE.Vector3());
-    // Some Sketchfab exports use generic names. In that case identify large,
-    // low-positioned dark exterior panels by their dimensions, while excluding
-    // known glass, wheel, light and interior parts.
-    const broadBodyShape=partSize.x>0.75&&partSize.z>0.9&&partSize.y>0.12&&partCenter.y>0.22;
-    const hasDarkPaint=materials.some(m=>m?.color&&Math.max(m.color.r,m.color.g,m.color.b)<0.24);
-    const namedBody=paintPartPattern.test(partLabel)&&!detailPartPattern.test(partLabel);
-    const fallbackBody=!detailPartPattern.test(partLabel)&&broadBodyShape&&hasDarkPaint;
-    const shouldRepaint=namedBody||fallbackBody;
-    if(shouldRepaint){
-      const repaint=(material)=>{
-        if(!material)return material;
-        const painted=material.clone();
-        if(painted.color)painted.color.set(0x176b3a);
-        painted.metalness=Math.max(painted.metalness||0,0.28);
-        painted.roughness=Math.min(painted.roughness??0.5,0.38);
-        return painted;
-      };
-      source.material=Array.isArray(source.material)?source.material.map(repaint):repaint(source.material);
-      console.info('OPEN CITY · Green exterior paint applied:',source.name||'(unnamed mesh)',materialLabels);
-    }
+    // Keep the imported model's original materials exactly as authored.
+    // This preserves factory body paint, glass, tyres, rims, headlights,
+    // taillights, grille, chrome and interior materials without recolouring.
     const geometry=source.geometry.clone();
     geometry.applyMatrix4(source.matrixWorld);
     geometry.applyMatrix4(normalize);
