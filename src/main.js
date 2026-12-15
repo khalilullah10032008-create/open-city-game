@@ -53,7 +53,7 @@ function makeFacadeMaterial(color, repeat=2.5){
   texture.wrapS=texture.wrapT=THREE.RepeatWrapping;
   texture.repeat.set(repeat,repeat);
   texture.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());
-  return new THREE.MeshStandardMaterial({color,map:texture,roughness:.94});
+  return new THREE.MeshStandardMaterial({color,map:texture,roughness:.94,emissive:color,emissiveIntensity:.22});
 }
 const facade=(color)=>makeFacadeMaterial(color);
 const ground = new THREE.Mesh(new THREE.PlaneGeometry(500,500),mat(0x667568)); ground.rotation.x=-Math.PI/2; ground.position.y=-0.12; ground.receiveShadow=true; scene.add(ground);
@@ -541,7 +541,7 @@ assetLoader.load('/models/5_lots_terrace_houses.glb',(gltf)=>{
   car.add(detailedCar);
   wheelParts.forEach(({mesh,center})=>{
     const pivot=new THREE.Group();
-    pivot.position.copy(center).multiplyScalar(scale);
+    pivot.position.copy(center); // detailedCar already scales this pivot; do not scale its position twice.
     pivot.userData.front= Math.abs(center.z) > Math.abs(center.x) * .55;
     pivot.add(mesh);
     detailedCar.add(pivot);
