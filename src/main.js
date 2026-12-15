@@ -528,8 +528,9 @@ assetLoader.load('/models/5_lots_terrace_houses.glb',(gltf)=>{
   // Driving controls use -Z as forward. Rotate the imported geometry 90°
   // when its length is along X, so the visible nose matches the movement.
   const axisCorrection=originalSize.x>originalSize.z?Math.PI/2:0;
-  const alignGeometry=new THREE.Matrix4().makeRotationY(axisCorrection)
-    .multiply(new THREE.Matrix4().makeTranslation(-originalCenter.x,-originalCenter.y,-originalCenter.z));
+  // The model was already centered horizontally and placed on the ground
+  // by normalize. Rotate around its origin only; do not shift it down again.
+  const alignGeometry=new THREE.Matrix4().makeRotationY(axisCorrection);
   const alignedBounds=new THREE.Box3();
   preparedMeshes.forEach(part=>{
     part.geometry.applyMatrix4(alignGeometry);
@@ -553,11 +554,12 @@ assetLoader.load('/models/5_lots_terrace_houses.glb',(gltf)=>{
     mesh.castShadow=true;
     mesh.receiveShadow=true;
     if(isRoadWheel){
-      mesh.position.sub(center);
+      mesh.position.set(-center.x, -center.y, -center.z);
       wheelParts.push({mesh,center});
     }else{
       // Rebase body geometry around the normalized car origin.
-      geometry.translate(-carCenter.x,-carCenter.y,-carCenter.z);
+      // Keep the original ground height (Y); center only the horizontal axes.
+      geometry.translate(-carCenter.x,0,-carCenter.z);
       detailedCar.add(mesh);
     }
   });
@@ -569,7 +571,7 @@ assetLoader.load('/models/5_lots_terrace_houses.glb',(gltf)=>{
   car.add(detailedCar);
   wheelParts.forEach(({mesh,center})=>{
     const pivot=new THREE.Group();
-    pivot.position.copy(center).sub(carCenter);
+    pivot.position.set(center.x-carCenter.x, center.y, center.z-carCenter.z);
     pivot.userData.front=center.z<carCenter.z;
     pivot.add(mesh);
     detailedCar.add(pivot);
