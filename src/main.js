@@ -905,7 +905,7 @@ assetLoader.load('/models/v12-goblin-compatible.glb',(gltf)=>{
     && !/(glass|window|windshield|wheel|tyre|tire|rim|light|lamp|chrome|metal|grille|interior|shadow|trim)/i.test(meshName+' '+materialName);
    if(!isBodyPaint)return material;
    const paint=material.clone();
-   paint.color.set(0x16834a);
+   paint.color.set(0x228B22);
    recoloredBodyMaterials++;
    return paint;
   });
