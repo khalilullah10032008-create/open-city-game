@@ -523,8 +523,22 @@ assetLoader.load('/models/5_lots_terrace_houses.glb',(gltf)=>{
     allBounds.union(bounds);
     preparedMeshes.push({geometry,material:source.material,bounds});
   });
-  const carSize=allBounds.getSize(new THREE.Vector3());
-  const carCenter=allBounds.getCenter(new THREE.Vector3());
+  const originalSize=allBounds.getSize(new THREE.Vector3());
+  const originalCenter=allBounds.getCenter(new THREE.Vector3());
+  // Driving controls use -Z as forward. Rotate the imported geometry 90°
+  // when its length is along X, so the visible nose matches the movement.
+  const axisCorrection=originalSize.x>originalSize.z?Math.PI/2:0;
+  const alignGeometry=new THREE.Matrix4().makeRotationY(axisCorrection)
+    .multiply(new THREE.Matrix4().makeTranslation(-originalCenter.x,-originalCenter.y,-originalCenter.z));
+  const alignedBounds=new THREE.Box3();
+  preparedMeshes.forEach(part=>{
+    part.geometry.applyMatrix4(alignGeometry);
+    part.geometry.computeBoundingBox();
+    part.bounds=part.geometry.boundingBox.clone();
+    alignedBounds.union(part.bounds);
+  });
+  const carSize=alignedBounds.getSize(new THREE.Vector3());
+  const carCenter=alignedBounds.getCenter(new THREE.Vector3());
   const wheelParts=[];
   preparedMeshes.forEach(({geometry,material,bounds})=>{
     const center=bounds.getCenter(new THREE.Vector3());
@@ -547,7 +561,7 @@ assetLoader.load('/models/5_lots_terrace_houses.glb',(gltf)=>{
       detailedCar.add(mesh);
     }
   });
-  const size=allBounds.getSize(new THREE.Vector3());
+  const size=alignedBounds.getSize(new THREE.Vector3());
   const scale=5.6/Math.max(size.x,size.z);
   detailedCar.scale.setScalar(scale);
   while(car.children.length)car.remove(car.children[0]);
