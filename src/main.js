@@ -403,7 +403,7 @@ for(const side of [-1,1]){
 
 player.position.set(0,0,8);player.rotation.y=Math.PI;
 // Simple fictional weapon props attached to the player's right hand.
-const weaponRoot=new THREE.Group();weaponRoot.position.set(.48,1.48,-.34);player.add(weaponRoot);
+const weaponRoot=new THREE.Group();weaponRoot.position.set(.48,1.2,-.4);player.add(weaponRoot);
 const weaponMetal=mat(0x252b30,.48),weaponGrip=mat(0x4a3025),weaponAccent=mat(0x777f82,.5);
 let weaponMeshes=[];
 function buildWeapon(kind){
@@ -735,7 +735,9 @@ function fireWeapon(){
   const targets=[];
   for(const p of pedestrians){if(!p.dead&&p.person.visible)targets.push(...p.person.children);}
   const hits=aimRaycaster.intersectObjects(targets,true);
-  const start=player.position.clone().add(new THREE.Vector3(0,1.45,0));
+  weaponRoot.updateMatrixWorld(true);
+  const muzzleZ=[-.65,-.91,-1.08][weaponIndex];
+  const start=new THREE.Vector3(0,.02,muzzleZ).applyMatrix4(weaponRoot.matrixWorld);
   let end=aimRaycaster.ray.origin.clone().addScaledVector(aimRaycaster.ray.direction,55);
   if(hits.length){
     const hit=hits[0];
@@ -895,7 +897,7 @@ function animate(){requestAnimationFrame(animate);const dt=Math.min(clock.getDel
  const target=driving?car.position.clone().add(new THREE.Vector3(0,1.25,0)):player.position.clone().add(new THREE.Vector3(0,1.5,0));
  if(firstPerson){const angle=driving?car.rotation.y:player.rotation.y;camera.position.copy(target).add(new THREE.Vector3(0,driving?1.0:.25,0));camera.position.x-=Math.sin(angle+camYaw)*.2;camera.position.z-=Math.cos(angle+camYaw)*.2;camera.rotation.set(-camPitch,angle+camYaw,0,'YXZ');}
  else{const dist=driving?10.5:7;const followYaw=camYaw+(driving?car.rotation.y:0);desiredCam.set(Math.sin(followYaw)*dist,driving?4.0+camPitch*3:2.5+camPitch*4,Math.cos(followYaw)*dist).add(target);const smoothedCam=camera.position.clone().lerp(desiredCam,1-Math.exp(-5*dt));placeCameraWithCollision(target,smoothedCam,dt);camera.lookAt(target);}
- speedEl.textContent=String(Math.round(Math.abs(carSpeed)*3.6)).padStart(3,'0');mode.textContent=(driving?'DRIVING':'ON FOOT')+' · '+(firstPerson?'FIRST PERSON':'THIRD PERSON');crosshair.style.display=firstPerson?'block':'none';
+ speedEl.textContent=String(Math.round(Math.abs(carSpeed)*3.6)).padStart(3,'0');mode.textContent=(driving?'DRIVING':'ON FOOT')+' · '+(firstPerson?'FIRST PERSON':'THIRD PERSON');crosshair.style.display=(!driving&&!insideShop)?'block':'none';
  weaponHud.style.display=(!driving&&!insideShop)?'block':'none';
  renderer.render(scene,camera);
 }
