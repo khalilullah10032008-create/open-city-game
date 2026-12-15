@@ -625,10 +625,14 @@ assetLoader.load('/models/5_lots_terrace_houses.glb',(gltf)=>{
       pieces.forEach((piece,index)=>{
         piece.computeBoundingBox();
         const center=piece.boundingBox.getCenter(new THREE.Vector3());
+        const pieceSize=piece.boundingBox.getSize(new THREE.Vector3());
+        // A tyre spins around its axle: the axle is the thinnest dimension
+        // of the individual wheel mesh, not necessarily the car's X axis.
+        const rollAxis=pieceSize.x<=pieceSize.y&&pieceSize.x<=pieceSize.z?'x':pieceSize.y<=pieceSize.z?'y':'z';
         const mesh=new THREE.Mesh(piece,material);
         mesh.position.set(-center.x,-center.y,-center.z);
         mesh.castShadow=true;mesh.receiveShadow=true;
-        wheelParts.push({mesh,center,cluster:index});
+        wheelParts.push({mesh,center,cluster:index,rollAxis,pieceSize});
       });
       return;
     }
@@ -656,7 +660,7 @@ assetLoader.load('/models/5_lots_terrace_houses.glb',(gltf)=>{
       pivot.userData.front=axleCenter.z<carCenter.z;
       detailedCar.add(pivot);
       axlePivots.set(cluster,pivot);
-      carWheels.push({pivot,wheel:null,front:pivot.userData.front});
+      carWheels.push({pivot,wheel:null,front:pivot.userData.front,rollAxis:wheelParts.find(part=>part.cluster===cluster)?.rollAxis||'x'});
     }
     // Geometry vertices are still in normalized model coordinates. Offset the
     // child by the negative axle centre so its vertices sit around the pivot,
@@ -964,7 +968,7 @@ function animate(){requestAnimationFrame(animate);const dt=Math.min(clock.getDel
    car.rotation.y+=steer*steeringLimit*reverseDirection*dt*(1.5+speedFactor*1.5);
    for(const wheel of carWheels){
      wheel.pivot.rotation.y=wheel.front? steer*steeringLimit:0;
-     wheel.pivot.rotation.x-=carSpeed*dt/0.42;
+     wheel.pivot.rotation[wheel.rollAxis]-=carSpeed*dt/0.42;
    }
    const carDx=-Math.sin(car.rotation.y)*carSpeed*dt;
    const carDz=-Math.cos(car.rotation.y)*carSpeed*dt;
