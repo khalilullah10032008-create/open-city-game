@@ -876,14 +876,39 @@ addEventListener('keydown',e=>{if(e.code==='Space'){e.preventDefault();if(!drivi
 addEventListener('keyup',e=>keys[e.code]=false);
 assetLoader.load('/models/v12-goblin-compatible.glb',(gltf)=>{
  const goblin=new THREE.Group();goblin.position.set(-8,0,4);scene.add(goblin);
- const model=gltf.scene;model.updateMatrixWorld(true);
+ const model=gltf.scene;
+ // Remove the GLB's oversized baked shadow plane before measuring the car.
+ const allNodes=[];model.traverse(node=>allNodes.push(node));
+ for(const node of allNodes){if(node.isMesh&&/shadow/i.test(node.name||''))node.parent?.remove(node);}
+ model.updateMatrixWorld(true);
  const bounds=new THREE.Box3().setFromObject(model),size=bounds.getSize(new THREE.Vector3());
- const scale=14.5/Math.max(size.x,size.z);model.scale.setScalar(scale);model.updateMatrixWorld(true);
+ const scale=5.8/Math.max(size.x,size.z);model.scale.setScalar(scale);model.updateMatrixWorld(true);
  const scaled=new THREE.Box3().setFromObject(model),center=scaled.getCenter(new THREE.Vector3());
  model.position.set(-center.x,-scaled.min.y,-center.z);
  const wheels=[];
- model.traverse(node=>{if(node.isMesh){node.castShadow=true;node.receiveShadow=true;}});
- goblin.add(model);vehicles.push({id:'goblin',name:'V12 GOBLIN',object:goblin,wheels,speed:0,radius:1.35});
+ model.traverse(node=>{
+  if(!node.isMesh)return;
+  node.castShadow=true;node.receiveShadow=true;
+  const match=(node.name||'').match(/car_wheel_(BL|BR|FL|FR)/i);
+  if(match){
+   const corner=match[1].toUpperCase();
+   wheels.push({pivot:node,front:corner.startsWith('F'),rollAxis:'x'});
+  }else{
+   const name=(node.name||'').toLowerCase();
+   if(!/glass|window|tire|wheel|brake|disc|shadow/.test(name)){
+    const materials=Array.isArray(node.material)?node.material:[node.material];
+    const painted=materials.map(source=>{
+     const material=source.clone();
+     material.map=null;material.color.set(0xaebfce);
+     material.metalness=.72;material.roughness=.3;
+     material.emissive.set(0x17232e);material.emissiveIntensity=.12;
+     return material;
+    });
+    node.material=Array.isArray(node.material)?painted:painted[0];
+   }
+  }
+ });
+ goblin.add(model);vehicles.push({id:'goblin',name:'V12 GOBLIN',object:goblin,wheels,speed:0,radius:1.55});
  console.info('V12 Goblin loaded; tire meshes:',wheels.length);notify('V12 Goblin ready · Press E near it');
 },undefined,error=>console.error('V12 Goblin load failed',error));
 
