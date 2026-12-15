@@ -511,22 +511,43 @@ assetLoader.load('/models/5_lots_terrace_houses.glb',(gltf)=>{
     new THREE.Matrix4().makeTranslation(-center.x,-bounds.min.y,-center.z)
   );
   const detailedCar=new THREE.Group();
+  const wheelParts=[];
+  const wheelName=/wheel|tyre|tire|rim/i;
   sourceCar.traverse(source=>{
     if(!source.isMesh)return;
+    let node=source,belongsToWheel=false;
+    while(node&&node!==sourceCar){
+      if(wheelName.test(node.name)){belongsToWheel=true;break;}
+      node=node.parent;
+    }
     const geometry=source.geometry.clone();
     geometry.applyMatrix4(source.matrixWorld);
     geometry.applyMatrix4(normalize);
     const mesh=new THREE.Mesh(geometry,source.material);
     mesh.castShadow=true;
     mesh.receiveShadow=true;
-    detailedCar.add(mesh);
+    if(belongsToWheel){
+      const bounds=new THREE.Box3().setFromObject(mesh);
+      const center=bounds.getCenter(new THREE.Vector3());
+      mesh.position.sub(center);
+      wheelParts.push({mesh,center});
+    }else detailedCar.add(mesh);
   });
   const size=new THREE.Box3().setFromObject(detailedCar).getSize(new THREE.Vector3());
-  detailedCar.scale.setScalar(5.6/Math.max(size.x,size.z));
+  const scale=5.6/Math.max(size.x,size.z);
+  detailedCar.scale.setScalar(scale);
   while(car.children.length)car.remove(car.children[0]);
   carWheels.length=0;
   car.add(detailedCar);
-  console.info('Detailed compact car loaded. Five-house development was not added.');
+  wheelParts.forEach(({mesh,center})=>{
+    const pivot=new THREE.Group();
+    pivot.position.copy(center).multiplyScalar(scale);
+    pivot.userData.front= Math.abs(center.z) > Math.abs(center.x) * .55;
+    pivot.add(mesh);
+    detailedCar.add(pivot);
+    carWheels.push({pivot,wheel:mesh,front:pivot.userData.front});
+  });
+  console.info('Detailed compact car loaded with '+wheelParts.length+' articulated wheel parts. Five-house development was not added.');
 },undefined,error=>{
   console.error('Could not load compact car from GLB',error);
   notify('Detailed car could not load · Using the basic car');
