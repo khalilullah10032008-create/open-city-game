@@ -590,7 +590,7 @@ assetLoader.load('/models/5_lots_terrace_houses.glb',(gltf)=>{
   }
   if(tyrePart){
     const pos=tyrePart.geometry.getAttribute('position');
-    const minX=Infinity,maxX=-Infinity,minZ=Infinity,maxZ=-Infinity;
+    let minX=Infinity,maxX=-Infinity,minZ=Infinity,maxZ=-Infinity;
     for(let i=0;i<pos.count;i++){
       const x=pos.getX(i),z=pos.getZ(i);
       minX=Math.min(minX,x);maxX=Math.max(maxX,x);
