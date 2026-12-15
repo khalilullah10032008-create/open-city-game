@@ -498,6 +498,23 @@ assetLoader.load('/models/5_lots_terrace_houses.glb',(gltf)=>{
     candidates.sort((a,b)=>b.volume-a.volume);
     sourceCar=candidates[0]?.node||null;
   }
+  // Temporary model inspection: report the imported car's actual mesh layout
+  // so wheel parts can be identified from real geometry instead of guessed names.
+  sourceCar.updateWorldMatrix(true,true);
+  const modelParts=[];
+  sourceCar.traverse(node=>{
+    if(!node.isMesh||!node.geometry)return;
+    const partBounds=new THREE.Box3().setFromObject(node);
+    if(partBounds.isEmpty())return;
+    const partSize=partBounds.getSize(new THREE.Vector3());
+    const partCenter=partBounds.getCenter(new THREE.Vector3());
+    modelParts.push({name:node.name||'(unnamed)',parent:node.parent?.name||'',x:+partCenter.x.toFixed(3),y:+partCenter.y.toFixed(3),z:+partCenter.z.toFixed(3),width:+partSize.x.toFixed(3),height:+partSize.y.toFixed(3),length:+partSize.z.toFixed(3)});
+  });
+  console.group('OPEN CITY · IMPORTED CAR MODEL INSPECTION');
+  console.log('Mesh parts found:',modelParts.length);
+  console.table(modelParts);
+  console.log('Full model object:',sourceCar);
+  console.groupEnd();
   if(!sourceCar){
     console.warn('Compact car model was not found in the GLB.');
     notify('Detailed car model not found · Using the basic car');
