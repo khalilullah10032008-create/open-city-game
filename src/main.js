@@ -382,7 +382,17 @@ for(const side of [-1,1]){
   sphere(headGroup,new THREE.SphereGeometry(.012,8,8),mat(0x10151a),side*.105,.025,-.307);
   sphere(headGroup,new THREE.SphereGeometry(.055,10,8),skin,side*.292,-.015,0);
 }
-const nose=sphere(headGroup,new THREE.ConeGeometry(.045,.11,8),skin,0,-.025,-.285);nose.rotation.x=-Math.PI/2;
+const nose=sphere(headGroup,new THREE.ConeGeometry(.045,.11,10),skin,0,-.025,-.285);nose.rotation.x=-Math.PI/2;
+const mouth=sphere(headGroup,new THREE.BoxGeometry(.09,.018,.012),mat(0x59382f),0,-.12,-.285);
+for(const side of [-1,1]){
+  const brow=sphere(headGroup,new THREE.CapsuleGeometry(.018,.09,3,6),hair,side*.105,.105,-.255);
+  brow.rotation.z=side*-.08;
+  const ear=sphere(headGroup,new THREE.SphereGeometry(.065,12,10),skin,side*.292,-.015,-.005);
+  ear.scale.set(.55,1,.7);
+}
+const collar=sphere(player,new THREE.TorusGeometry(.19,.035,7,18),shirt,0,1.88,-.015);
+collar.rotation.x=Math.PI/2;
+const belt=sphere(player,new THREE.BoxGeometry(.55,.075,.36),mat(0x29221d),0,.99,0);
 const hips=sphere(player,new THREE.BoxGeometry(.55,.22,.34),pants,0,.91,0);
 const legs=[],arms=[],lowerLegs=[],lowerArms=[];
 for(const side of [-1,1]){
@@ -398,7 +408,14 @@ for(const side of [-1,1]){
   sphere(arm,new THREE.SphereGeometry(.105,10,8),jacket,0,-.36,0);
   const forearm=new THREE.Group();forearm.position.set(0,-.36,0);arm.add(forearm);lowerArms.push(forearm);
   sphere(forearm,new THREE.CapsuleGeometry(.085,.3,4,10),jacket,0,-.15,0);
-  sphere(forearm,new THREE.SphereGeometry(.11,10,8),skin,0,-.32,0);
+  sphere(forearm,new THREE.SphereGeometry(.11,12,10),skin,0,-.32,0);
+  // Separate fingers and knuckles make the hands read more like human hands.
+  for(let finger=0;finger<4;finger++){
+    const offset=(finger-1.5)*.047;
+    const digit=sphere(forearm,new THREE.CapsuleGeometry(.022,.105,3,7),skin,offset,-.405,.018);
+    digit.rotation.z=(finger-1.5)*-.09;
+    sphere(forearm,new THREE.SphereGeometry(.024,7,6),skin,offset,-.46,.018);
+  }
   if(side===1){
     // Thumb curls around the weapon grip so the gun is visibly held, not floating.
     const thumb=sphere(forearm,new THREE.CapsuleGeometry(.045,.15,3,8),skin,.095,-.29,.045);
@@ -459,116 +476,7 @@ for(const x of [-1,1])for(const z of [-1.35,1.35]){
 for(const x of [-.72,.72]){const light=new THREE.Mesh(new THREE.BoxGeometry(.35,.18,.06),mat(0xffe9b0));light.position.set(x,.92,-2.13);car.add(light);}
 car.rotation.y=0;
 
-// Load the downloaded five-house development and use its compact car as the player vehicle.
-// The GLB stays in public/models so local development works without committing the 55 MB asset.
-const assetLoader=new GLTFLoader();
-assetLoader.load('/models/5_lots_terrace_houses.glb',(gltf)=>{
-  const development=gltf.scene;
-  development.updateMatrixWorld(true);
-  // GLB exporters replace spaces and punctuation with underscores in node names.
-  // Select the complete vehicle parent group, never a material/mesh containing "car"
-  // (for example Carrara stone), otherwise only tiny fragments get copied.
-  let embeddedCar=development.getObjectByName('Compact_Car_24_-_FU_-_014');
-  if(!embeddedCar){
-    const candidates=[];
-    development.traverse(node=>{
-      if(node!==development && /^Compact_Car_24_-_FU_-_014(?:_|$)/i.test(node.name)){
-        const bounds=new THREE.Box3().setFromObject(node);
-        if(!bounds.isEmpty()){
-          const size=bounds.getSize(new THREE.Vector3());
-          const volume=size.x*size.y*size.z;
-          if(size.x>0.5 && size.z>0.5 && volume>0.2) candidates.push({node,volume});
-        }
-      }
-    });
-    candidates.sort((a,b)=>b.volume-a.volume);
-    embeddedCar=candidates[0]?.node||null;
-    console.info('Compact car model groups:',candidates.map(item=>item.node.name));
-  }
-  if(embeddedCar){
-    const carBounds=new THREE.Box3().setFromObject(embeddedCar);
-    const carCenter=carBounds.getCenter(new THREE.Vector3());
-    const carAxis=new THREE.Vector3().setFromMatrixColumn(embeddedCar.matrixWorld,0).normalize();
-    const alignYaw=-Math.atan2(carAxis.z,carAxis.x);
-    const normalizeCar=new THREE.Matrix4().makeRotationY(alignYaw).multiply(
-      new THREE.Matrix4().makeTranslation(-carCenter.x,-carBounds.min.y,-carCenter.z)
-    );
-    const importedCar=new THREE.Group();
-    embeddedCar.traverse(source=>{
-      if(!source.isMesh)return;
-      const geometry=source.geometry.clone();
-      geometry.applyMatrix4(source.matrixWorld);
-      geometry.applyMatrix4(normalizeCar);
-      const mesh=new THREE.Mesh(geometry,source.material);
-      mesh.castShadow=true;
-      mesh.receiveShadow=true;
-      importedCar.add(mesh);
-    });
-    const importedBounds=new THREE.Box3().setFromObject(importedCar);
-    const importedSize=importedBounds.getSize(new THREE.Vector3());
-    importedCar.scale.setScalar(5.6/Math.max(importedSize.x,importedSize.z));
-    while(car.children.length)car.remove(car.children[0]);
-    carWheels.length=0;
-    car.add(importedCar);
-    embeddedCar.visible=false;
-  }else{
-    console.warn('The imported development did not contain the expected compact car node.');
-  }
-
-  // Place the five-house development on the city surface, excluding the hidden
-  // source car from the site measurements so it cannot lift the houses.
-  const houseBounds=new THREE.Box3();
-  development.traverse(object=>{
-    if(!object.isMesh)return;
-    let parent=object,belongsToCar=false;
-    while(parent){if(parent===embeddedCar){belongsToCar=true;break;}parent=parent.parent;}
-    if(!belongsToCar)houseBounds.expandByObject(object);
-  });
-  const siteCenter=houseBounds.getCenter(new THREE.Vector3());
-  const siteScale=0.68;
-  const sitePlacement=new THREE.Group();
-  sitePlacement.add(development);
-  sitePlacement.scale.setScalar(siteScale);
-  sitePlacement.position.set(-siteCenter.x*siteScale,-houseBounds.min.y*siteScale,-205-siteCenter.z*siteScale);
-  development.traverse(object=>{
-    if(object.isMesh){
-      object.castShadow=false;
-      object.receiveShadow=false;
-      object.frustumCulled=true;
-    }
-  });
-  scene.add(sitePlacement);
-  sitePlacement.updateMatrixWorld(true);
-
-  // Build solid wall/building colliders from the placed GLB meshes. The player
-  // and car use the same existing collision system as the rest of the city.
-  let houseColliderCount=0;
-  development.traverse(object=>{
-    if(!object.isMesh)return;
-    let parent=object,belongsToCar=false;
-    while(parent){if(parent===embeddedCar){belongsToCar=true;break;}parent=parent.parent;}
-    if(belongsToCar)return;
-    const bounds=new THREE.Box3().setFromObject(object);
-    if(bounds.isEmpty())return;
-    const size=bounds.getSize(new THREE.Vector3());
-    // Ignore trim, glass, plants and other small details; keep substantial walls.
-    if(size.y<2.0 || Math.max(size.x,size.z)<1.1)return;
-    solidColliders.push({
-      minX:bounds.min.x,maxX:bounds.max.x,
-      minZ:bounds.min.z,maxZ:bounds.max.z
-    });
-    cameraBlockers.push(object);
-    houseColliderCount++;
-  });
-  console.info('Five-house development grounded with '+houseColliderCount+' wall colliders.');
-
-  // A short access road joins the development to the existing north-south road.
-  box(12,.08,31.2,roadMat,0,.03,-165.6,false);
-  console.info('Five-house development and imported player car loaded.');
-},undefined,error=>{
-  console.error('Could not load /models/5_lots_terrace_houses.glb',error);
-  notify('3D model could not load · Check public/models');
-});
+// Five-house GLB development removed. The city now uses its own street/building layout.
 
 // Mixed city traffic: sedans, vans, buses and motorcycles share the road lanes.
 const trafficCars=[];
