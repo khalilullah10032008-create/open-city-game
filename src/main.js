@@ -511,29 +511,43 @@ assetLoader.load('/models/5_lots_terrace_houses.glb',(gltf)=>{
     new THREE.Matrix4().makeTranslation(-center.x,-bounds.min.y,-center.z)
   );
   const detailedCar=new THREE.Group();
-  const wheelParts=[];
-  const wheelName=/wheel|tyre|tire|rim/i;
+  const preparedMeshes=[];
+  const allBounds=new THREE.Box3();
   sourceCar.traverse(source=>{
     if(!source.isMesh)return;
-    let node=source,belongsToWheel=false;
-    while(node&&node!==sourceCar){
-      if(wheelName.test(node.name)){belongsToWheel=true;break;}
-      node=node.parent;
-    }
     const geometry=source.geometry.clone();
     geometry.applyMatrix4(source.matrixWorld);
     geometry.applyMatrix4(normalize);
-    const mesh=new THREE.Mesh(geometry,source.material);
+    geometry.computeBoundingBox();
+    const bounds=geometry.boundingBox.clone();
+    allBounds.union(bounds);
+    preparedMeshes.push({geometry,material:source.material,bounds});
+  });
+  const carSize=allBounds.getSize(new THREE.Vector3());
+  const carCenter=allBounds.getCenter(new THREE.Vector3());
+  const wheelParts=[];
+  preparedMeshes.forEach(({geometry,material,bounds})=>{
+    const center=bounds.getCenter(new THREE.Vector3());
+    const localCenter=center.clone().sub(carCenter);
+    // Actual road wheels sit low, out near both sides, and near the front/rear
+    // ends. This avoids accidentally detaching the steering wheel or roof parts.
+    const lowEnough=localCenter.y < -carSize.y*.12;
+    const nearSide=Math.abs(localCenter.x) > carSize.x*.27;
+    const nearAxle=Math.abs(localCenter.z) > carSize.z*.18;
+    const isRoadWheel=lowEnough&&nearSide&&nearAxle;
+    const mesh=new THREE.Mesh(geometry,material);
     mesh.castShadow=true;
     mesh.receiveShadow=true;
-    if(belongsToWheel){
-      const bounds=new THREE.Box3().setFromObject(mesh);
-      const center=bounds.getCenter(new THREE.Vector3());
+    if(isRoadWheel){
       mesh.position.sub(center);
       wheelParts.push({mesh,center});
-    }else detailedCar.add(mesh);
+    }else{
+      // Rebase body geometry around the normalized car origin.
+      geometry.translate(-carCenter.x,-carCenter.y,-carCenter.z);
+      detailedCar.add(mesh);
+    }
   });
-  const size=new THREE.Box3().setFromObject(detailedCar).getSize(new THREE.Vector3());
+  const size=allBounds.getSize(new THREE.Vector3());
   const scale=5.6/Math.max(size.x,size.z);
   detailedCar.scale.setScalar(scale);
   while(car.children.length)car.remove(car.children[0]);
@@ -541,8 +555,8 @@ assetLoader.load('/models/5_lots_terrace_houses.glb',(gltf)=>{
   car.add(detailedCar);
   wheelParts.forEach(({mesh,center})=>{
     const pivot=new THREE.Group();
-    pivot.position.copy(center); // detailedCar already scales this pivot; do not scale its position twice.
-    pivot.userData.front= Math.abs(center.z) > Math.abs(center.x) * .55;
+    pivot.position.copy(center).sub(carCenter);
+    pivot.userData.front=center.z<carCenter.z;
     pivot.add(mesh);
     detailedCar.add(pivot);
     carWheels.push({pivot,wheel:mesh,front:pivot.userData.front});
