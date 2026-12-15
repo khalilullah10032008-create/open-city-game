@@ -878,7 +878,7 @@ assetLoader.load('/models/v12-goblin-compatible.glb',(gltf)=>{
  const goblin=new THREE.Group();goblin.position.set(-8,0,4);scene.add(goblin);
  const model=gltf.scene;model.updateMatrixWorld(true);
  const bounds=new THREE.Box3().setFromObject(model),size=bounds.getSize(new THREE.Vector3());
- const scale=7.6/Math.max(size.x,size.z);model.scale.setScalar(scale);model.updateMatrixWorld(true);
+ const scale=11.2/Math.max(size.x,size.z);model.scale.setScalar(scale);model.updateMatrixWorld(true);
  const scaled=new THREE.Box3().setFromObject(model),center=scaled.getCenter(new THREE.Vector3());
  model.position.set(-center.x,-scaled.min.y,-center.z);
  const wheels=[];
