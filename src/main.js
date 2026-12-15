@@ -647,17 +647,21 @@ assetLoader.load('/models/5_lots_terrace_houses.glb',(gltf)=>{
   // pieces for each corner on the SAME axle pivot, at the tyre's true centre.
   const axlePivots=new Map();
   wheelParts.forEach(({mesh,center,cluster})=>{
+    const axleCenter=wheelClusters[cluster];
     let pivot=axlePivots.get(cluster);
     if(!pivot){
-      const axleCenter=wheelClusters[cluster];
       pivot=new THREE.Group();
-      pivot.position.set(axleCenter.x-carCenter.x,center.y-carCenter.y,axleCenter.z-carCenter.z);
+      // Pivot is located at the actual wheel centre in car-local coordinates.
+      pivot.position.set(axleCenter.x-carCenter.x,center.y,axleCenter.z-carCenter.z);
       pivot.userData.front=axleCenter.z<carCenter.z;
       detailedCar.add(pivot);
       axlePivots.set(cluster,pivot);
       carWheels.push({pivot,wheel:null,front:pivot.userData.front});
     }
-    mesh.position.set(wheelClusters[cluster].x-center.x, pivot.position.y-(center.y-carCenter.y), wheelClusters[cluster].z-center.z);
+    // Geometry vertices are still in normalized model coordinates. Offset the
+    // child by the negative axle centre so its vertices sit around the pivot,
+    // rather than adding the centre offset a second time (which pushed wheels out).
+    mesh.position.set(-(axleCenter.x),-center.y,-(axleCenter.z));
     pivot.add(mesh);
   });
   console.info('Detailed compact car loaded with '+wheelParts.length+' articulated wheel parts. Five-house development was not added.');
