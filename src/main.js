@@ -476,7 +476,63 @@ for(const x of [-1,1])for(const z of [-1.35,1.35]){
 for(const x of [-.72,.72]){const light=new THREE.Mesh(new THREE.BoxGeometry(.35,.18,.06),mat(0xffe9b0));light.position.set(x,.92,-2.13);car.add(light);}
 car.rotation.y=0;
 
-// Five-house GLB development removed. The city now uses its own street/building layout.
+// Reuse only the compact car from the downloaded GLB. The five houses are never
+// added to the scene, so this restores the detailed car without restoring the houses.
+const assetLoader=new GLTFLoader();
+assetLoader.load('/models/5_lots_terrace_houses.glb',(gltf)=>{
+  const development=gltf.scene;
+  development.updateMatrixWorld(true);
+  let sourceCar=development.getObjectByName('Compact_Car_24_-_FU_-_014');
+  if(!sourceCar){
+    const candidates=[];
+    development.traverse(node=>{
+      if(node!==development && /^Compact_Car_24_-_FU_-_014(?:_|$)/i.test(node.name)){
+        const bounds=new THREE.Box3().setFromObject(node);
+        if(!bounds.isEmpty()){
+          const size=bounds.getSize(new THREE.Vector3());
+          const volume=size.x*size.y*size.z;
+          if(size.x>.5 && size.z>.5 && volume>.2)candidates.push({node,volume});
+        }
+      }
+    });
+    candidates.sort((a,b)=>b.volume-a.volume);
+    sourceCar=candidates[0]?.node||null;
+  }
+  if(!sourceCar){
+    console.warn('Compact car model was not found in the GLB.');
+    notify('Detailed car model not found · Using the basic car');
+    return;
+  }
+  const bounds=new THREE.Box3().setFromObject(sourceCar);
+  const center=bounds.getCenter(new THREE.Vector3());
+  const axis=new THREE.Vector3().setFromMatrixColumn(sourceCar.matrixWorld,0).normalize();
+  const yaw=-Math.atan2(axis.z,axis.x);
+  const normalize=new THREE.Matrix4().makeRotationY(yaw).multiply(
+    new THREE.Matrix4().makeTranslation(-center.x,-bounds.min.y,-center.z)
+  );
+  const detailedCar=new THREE.Group();
+  sourceCar.traverse(source=>{
+    if(!source.isMesh)return;
+    const geometry=source.geometry.clone();
+    geometry.applyMatrix4(source.matrixWorld);
+    geometry.applyMatrix4(normalize);
+    const mesh=new THREE.Mesh(geometry,source.material);
+    mesh.castShadow=true;
+    mesh.receiveShadow=true;
+    detailedCar.add(mesh);
+  });
+  const size=new THREE.Box3().setFromObject(detailedCar).getSize(new THREE.Vector3());
+  detailedCar.scale.setScalar(5.6/Math.max(size.x,size.z));
+  while(car.children.length)car.remove(car.children[0]);
+  carWheels.length=0;
+  car.add(detailedCar);
+  console.info('Detailed compact car loaded. Five-house development was not added.');
+},undefined,error=>{
+  console.error('Could not load compact car from GLB',error);
+  notify('Detailed car could not load · Using the basic car');
+});
+
+// Five-house buildings remain removed.
 
 // Mixed city traffic: sedans, vans, buses and motorcycles share the road lanes.
 const trafficCars=[];
