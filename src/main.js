@@ -399,11 +399,16 @@ for(const side of [-1,1]){
   const forearm=new THREE.Group();forearm.position.set(0,-.36,0);arm.add(forearm);lowerArms.push(forearm);
   sphere(forearm,new THREE.CapsuleGeometry(.085,.3,4,10),jacket,0,-.15,0);
   sphere(forearm,new THREE.SphereGeometry(.11,10,8),skin,0,-.32,0);
+  if(side===1){
+    // Thumb curls around the weapon grip so the gun is visibly held, not floating.
+    const thumb=sphere(forearm,new THREE.CapsuleGeometry(.045,.15,3,8),skin,.095,-.29,.045);
+    thumb.rotation.z=-.72;thumb.rotation.x=.28;
+  }
 }
 
 player.position.set(0,0,8);player.rotation.y=Math.PI;
 // Simple fictional weapon props attached to the player's right hand.
-const weaponRoot=new THREE.Group();weaponRoot.position.set(.48,1.2,-.4);player.add(weaponRoot);
+const weaponRoot=new THREE.Group();weaponRoot.position.set(0,-.12,-.02);lowerArms[1].add(weaponRoot);
 const weaponMetal=mat(0x252b30,.48),weaponGrip=mat(0x4a3025),weaponAccent=mat(0x777f82,.5);
 let weaponMeshes=[];
 function buildWeapon(kind){
@@ -433,7 +438,7 @@ const weaponData=[
 let weaponIndex=0,reloading=false,reloadEnds=0,lastShot=0;
 buildWeapon(weaponIndex);
 
-let walkPhase=0,playerMoving=false;
+let walkPhase=0,idlePhase=0,playerMoving=false;
 // Player's parked car
 const car=new THREE.Group();scene.add(car);car.position.set(4,0,4);
 const bodyMat=mat(0x9b302b,.4),dark=mat(0x171c21,.55),rubber=mat(0x101214);
@@ -868,7 +873,7 @@ function animate(){requestAnimationFrame(animate);const dt=Math.min(clock.getDel
    }
    player.position.copy(car.position);player.rotation.y=car.rotation.y;player.scale.set(.78,.68,.78);legs[0].rotation.x=1.05;legs[1].rotation.x=1.05;lowerLegs[0].rotation.x=-1.05;lowerLegs[1].rotation.x=-1.05;arms[0].rotation.x=1.05;arms[1].rotation.x=1.05;lowerArms[0].rotation.x=-.9;lowerArms[1].rotation.x=-.9;
  }
- else{player.scale.set(1,1,1);const move=new THREE.Vector3((keys.KeyD?1:0)-(keys.KeyA?1:0),0,(keys.KeyS?1:0)-(keys.KeyW?1:0));playerMoving=move.lengthSq()>0;if(playerMoving){move.normalize().applyAxisAngle(new THREE.Vector3(0,1,0),camYaw);const velocity=keys.ShiftLeft?8.5:4.7;const step=move.clone().multiplyScalar(velocity*dt);moveWithCollision(player,step.x,step.z,.48);heading=Math.atan2(-move.x,-move.z);player.rotation.y=THREE.MathUtils.damp(player.rotation.y,heading,12,dt);}const gait=keys.ShiftLeft?11:8;walkPhase+=dt*gait*(playerMoving?1:0);const swing=playerMoving?Math.sin(walkPhase)*.62:0;const airborne=player.position.y>.02;legs[0].rotation.x=airborne?-.42:swing;legs[1].rotation.x=airborne?-.42:-swing;lowerLegs[0].rotation.x=airborne?1.05:0;lowerLegs[1].rotation.x=airborne?1.05:0;arms[0].rotation.x=airborne?-.95:-swing*.8;arms[1].rotation.x=airborne?-.95:swing*.8;lowerArms[0].rotation.x=airborne?-.25:0;lowerArms[1].rotation.x=airborne?-.25:0;player.userData.jumpVelocity=(player.userData.jumpVelocity||0)-22*dt;player.position.y=Math.max(0,player.position.y+player.userData.jumpVelocity*dt);if(player.position.y===0){player.userData.jumpVelocity=0;player.userData.jumpForwardVelocity=0;}else if(player.userData.jumpForwardVelocity){const jumpStep=player.userData.jumpForwardVelocity*dt;moveWithCollision(player,-Math.sin(player.rotation.y)*jumpStep,-Math.cos(player.rotation.y)*jumpStep,.48);player.userData.jumpForwardVelocity*=Math.exp(-1.5*dt);}torso.rotation.z=playerMoving?Math.sin(walkPhase)*.025:0;torso.rotation.x=airborne?-.12:0;headGroup.rotation.x=airborne?.08:0;headGroup.rotation.y=THREE.MathUtils.damp(headGroup.rotation.y,0,5,dt);}
+ else{player.scale.set(1,1,1);const move=new THREE.Vector3((keys.KeyD?1:0)-(keys.KeyA?1:0),0,(keys.KeyS?1:0)-(keys.KeyW?1:0));playerMoving=move.lengthSq()>0;if(playerMoving){move.normalize().applyAxisAngle(new THREE.Vector3(0,1,0),camYaw);const velocity=keys.ShiftLeft?8.5:4.7;const step=move.clone().multiplyScalar(velocity*dt);moveWithCollision(player,step.x,step.z,.48);heading=Math.atan2(-move.x,-move.z);player.rotation.y=THREE.MathUtils.damp(player.rotation.y,heading,12,dt);}const isRunning=playerMoving&&keys.ShiftLeft;const gait=isRunning?13:8;walkPhase+=dt*gait*(playerMoving?1:0);idlePhase+=dt;const swing=playerMoving?Math.sin(walkPhase)*(isRunning?.86:.62):0;const airborne=player.position.y>.02;const reloadDuration=weaponData[weaponIndex].reload*1000;const reloadProgress=reloading?THREE.MathUtils.clamp(1-(reloadEnds-performance.now())/reloadDuration,0,1):0;const reloadMotion=reloading?Math.sin(reloadProgress*Math.PI):0;const idleSway=Math.sin(idlePhase*1.7)*.025;const smoothJoint=(joint,value)=>{joint.rotation.x=THREE.MathUtils.damp(joint.rotation.x,value,15,dt);};smoothJoint(legs[0],airborne?-.42:swing);smoothJoint(legs[1],airborne?-.42:-swing);smoothJoint(lowerLegs[0],airborne?1.05:Math.max(0,-swing)*.85);smoothJoint(lowerLegs[1],airborne?1.05:Math.max(0,swing)*.85);smoothJoint(arms[0],airborne?-.95:(playerMoving?-swing*.82:idleSway)+reloadMotion*.62);smoothJoint(arms[1],airborne?-.95:.28+(playerMoving?swing*.14:idleSway*.5)-reloadMotion*.18);smoothJoint(lowerArms[0],airborne?-.25:-reloadMotion*1.05);smoothJoint(lowerArms[1],airborne?-.25:-.34+reloadMotion*.42);player.userData.jumpVelocity=(player.userData.jumpVelocity||0)-22*dt;player.position.y=Math.max(0,player.position.y+player.userData.jumpVelocity*dt);if(player.position.y===0){player.userData.jumpVelocity=0;player.userData.jumpForwardVelocity=0;}else if(player.userData.jumpForwardVelocity){const jumpStep=player.userData.jumpForwardVelocity*dt;moveWithCollision(player,-Math.sin(player.rotation.y)*jumpStep,-Math.cos(player.rotation.y)*jumpStep,.48);player.userData.jumpForwardVelocity*=Math.exp(-1.5*dt);}torso.rotation.z=playerMoving?Math.sin(walkPhase)*.025:Math.sin(idlePhase*1.7)*.008;torso.rotation.x=airborne?-.12:(isRunning?.1:0)+Math.sin(idlePhase*2.1)*.012;torso.position.y=1.42+Math.sin(idlePhase*2.1)*.018+(playerMoving?Math.abs(swing)*.018:0);headGroup.rotation.x=airborne?.08:Math.sin(idlePhase*2.1)*.008;headGroup.rotation.y=THREE.MathUtils.damp(headGroup.rotation.y,0,5,dt);}
  // Resolve impacts with separation and momentum, so struck actors move instead of freezing.
  const actors=[];
  for(const t of trafficCars)actors.push({object:t.vehicle,radius:t.vehicle.userData.collisionRadius,mass:t.vehicle.userData.mass,kind:'traffic'});
