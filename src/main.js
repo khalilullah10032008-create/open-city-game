@@ -498,6 +498,11 @@ assetLoader.load('/models/5_lots_terrace_houses.glb',(gltf)=>{
     candidates.sort((a,b)=>b.volume-a.volume);
     sourceCar=candidates[0]?.node||null;
   }
+  if(!sourceCar){
+    console.warn('Compact car model was not found in the GLB.');
+    notify('Detailed car model not found · Using the basic car');
+    return;
+  }
   // Temporary model inspection: report the imported car's actual mesh layout
   // so wheel parts can be identified from real geometry instead of guessed names.
   sourceCar.updateWorldMatrix(true,true);
@@ -515,11 +520,6 @@ assetLoader.load('/models/5_lots_terrace_houses.glb',(gltf)=>{
   console.table(modelParts);
   console.log('Full model object:',sourceCar);
   console.groupEnd();
-  if(!sourceCar){
-    console.warn('Compact car model was not found in the GLB.');
-    notify('Detailed car model not found · Using the basic car');
-    return;
-  }
   const bounds=new THREE.Box3().setFromObject(sourceCar);
   const center=bounds.getCenter(new THREE.Vector3());
   const axis=new THREE.Vector3().setFromMatrixColumn(sourceCar.matrixWorld,0).normalize();
