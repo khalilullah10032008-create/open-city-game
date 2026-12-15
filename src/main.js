@@ -538,7 +538,7 @@ assetLoader.load('/models/5_lots_terrace_houses.glb',(gltf)=>{
     geometry.computeBoundingBox();
     const bounds=geometry.boundingBox.clone();
     allBounds.union(bounds);
-    preparedMeshes.push({geometry,material:source.material,bounds});
+    preparedMeshes.push({geometry,material:source.material,bounds,sourceName:source.name||''});
   });
   const originalSize=allBounds.getSize(new THREE.Vector3());
   const originalCenter=allBounds.getCenter(new THREE.Vector3());
@@ -558,27 +558,84 @@ assetLoader.load('/models/5_lots_terrace_houses.glb',(gltf)=>{
   const carSize=alignedBounds.getSize(new THREE.Vector3());
   const carCenter=alignedBounds.getCenter(new THREE.Vector3());
   const wheelParts=[];
-  preparedMeshes.forEach(({geometry,material,bounds})=>{
-    const center=bounds.getCenter(new THREE.Vector3());
-    const localCenter=center.clone().sub(carCenter);
-    // Actual road wheels sit low, out near both sides, and near the front/rear
-    // ends. This avoids accidentally detaching the steering wheel or roof parts.
-    const lowEnough=localCenter.y < -carSize.y*.12;
-    const nearSide=Math.abs(localCenter.x) > carSize.x*.27;
-    const nearAxle=Math.abs(localCenter.z) > carSize.z*.18;
-    const isRoadWheel=lowEnough&&nearSide&&nearAxle;
-    const mesh=new THREE.Mesh(geometry,material);
-    mesh.castShadow=true;
-    mesh.receiveShadow=true;
-    if(isRoadWheel){
-      mesh.position.set(-center.x, -center.y, -center.z);
-      wheelParts.push({mesh,center});
-    }else{
-      // Rebase body geometry around the normalized car origin.
-      // Keep the original ground height (Y); center only the horizontal axes.
-      geometry.translate(-carCenter.x,0,-carCenter.z);
-      detailedCar.add(mesh);
+  // The source GLB combines all four tyres into one mesh (and the zinc rims
+  // into another). Split those disconnected wheel islands into four meshes.
+  const tyrePart=preparedMeshes.find(part=>/builtInMatBlackTyre/i.test(part.sourceName||''));
+  const wheelClusters=[];
+  function splitWheelGeometry(geometry,centers){
+    const source=geometry.index?geometry.toNonIndexed():geometry.clone();
+    const position=source.getAttribute('position');
+    const groups=centers.map(()=>[]);
+    for(let i=0;i<position.count;i+=3){
+      const cx=(position.getX(i)+position.getX(i+1)+position.getX(i+2))/3;
+      const cz=(position.getZ(i)+position.getZ(i+1)+position.getZ(i+2))/3;
+      let best=0,bestDistance=Infinity;
+      for(let k=0;k<centers.length;k++){
+        const dx=cx-centers[k].x,dz=cz-centers[k].z;
+        const distance=dx*dx+dz*dz;
+        if(distance<bestDistance){bestDistance=distance;best=k;}
+      }
+      groups[best].push(i,i+1,i+2);
     }
+    return groups.map(indices=>{
+      const part=new THREE.BufferGeometry();
+      for(const [name,attribute] of Object.entries(source.attributes)){
+        const values=[];
+        for(const index of indices)for(let c=0;c<attribute.itemSize;c++)values.push(attribute.array[index*attribute.itemSize+c]);
+        part.setAttribute(name,new THREE.Float32BufferAttribute(values,attribute.itemSize,attribute.normalized));
+      }
+      part.computeBoundingBox();part.computeBoundingSphere();
+      return part;
+    });
+  }
+  if(tyrePart){
+    const pos=tyrePart.geometry.getAttribute('position');
+    const minX=Infinity,maxX=-Infinity,minZ=Infinity,maxZ=-Infinity;
+    for(let i=0;i<pos.count;i++){
+      const x=pos.getX(i),z=pos.getZ(i);
+      minX=Math.min(minX,x);maxX=Math.max(maxX,x);
+      minZ=Math.min(minZ,z);maxZ=Math.max(maxZ,z);
+    }
+    // Start at the four corners of the tyre mesh's horizontal footprint,
+    // then refine the centres from the nearest tyre vertices.
+    const centers=[
+      {x:minX,z:minZ},{x:minX,z:maxZ},
+      {x:maxX,z:minZ},{x:maxX,z:maxZ}
+    ];
+    for(let pass=0;pass<12;pass++){
+      const sums=centers.map(()=>({x:0,z:0,n:0}));
+      for(let i=0;i<pos.count;i++){
+        const x=pos.getX(i),z=pos.getZ(i);
+        let best=0,bestDistance=Infinity;
+        for(let k=0;k<4;k++){
+          const dx=x-centers[k].x,dz=z-centers[k].z,d=dx*dx+dz*dz;
+          if(d<bestDistance){bestDistance=d;best=k;}
+        }
+        sums[best].x+=x;sums[best].z+=z;sums[best].n++;
+      }
+      sums.forEach((sum,k)=>{if(sum.n){centers[k].x=sum.x/sum.n;centers[k].z=sum.z/sum.n;}});
+    }
+    wheelClusters.push(...centers);
+  }
+  preparedMeshes.forEach(({geometry,material,bounds,sourceName})=>{
+    const isTyre=/builtInMatBlackTyre/i.test(sourceName||'');
+    const isWheelRim=/Metal_-_Zinc/i.test(sourceName||'');
+    if((isTyre||isWheelRim)&&wheelClusters.length===4){
+      const pieces=splitWheelGeometry(geometry,wheelClusters);
+      pieces.forEach((piece,index)=>{
+        piece.computeBoundingBox();
+        const center=piece.boundingBox.getCenter(new THREE.Vector3());
+        const mesh=new THREE.Mesh(piece,material);
+        mesh.position.set(-center.x,-center.y,-center.z);
+        mesh.castShadow=true;mesh.receiveShadow=true;
+        wheelParts.push({mesh,center,cluster:index});
+      });
+      return;
+    }
+    const mesh=new THREE.Mesh(geometry,material);
+    mesh.castShadow=true;mesh.receiveShadow=true;
+    geometry.translate(-carCenter.x,0,-carCenter.z);
+    detailedCar.add(mesh);
   });
   const size=alignedBounds.getSize(new THREE.Vector3());
   const scale=5.6/Math.max(size.x,size.z);
