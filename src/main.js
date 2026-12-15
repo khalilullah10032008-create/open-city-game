@@ -868,11 +868,30 @@ function fireWeapon(){
   makeShotLine(start,end);
 }
 
-const keys={};let driving=false,firstPerson=false,heading=0,carSpeed=0,camYaw=0,camPitch=.22,dragging=false,lastX=0,lastY=0;
+const keys={};let driving=false,firstPerson=false,heading=0,camYaw=0,camPitch=.22,dragging=false,lastX=0,lastY=0;
+const vehicles=[{id:'compact',name:'COMPACT',object:car,wheels:carWheels,speed:0,radius:1.25}];let activeVehicle=null;
 const toast=document.querySelector('#toast'),mode=document.querySelector('#mode'),speedEl=document.querySelector('#speed'),crosshair=document.querySelector('#crosshair');
 let toastTimer;function notify(s){toast.textContent=s;toast.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>toast.classList.remove('show'),1900);}
-addEventListener('keydown',e=>{if(e.code==='Space'){e.preventDefault();if(!driving&&!insideShop&&player.position.y<=0.001){player.userData.jumpVelocity=9.5;player.userData.jumpForwardVelocity=5.0;notify('Jump!');}}keys[e.code]=true;if(e.code==='KeyV'){firstPerson=!firstPerson;notify(firstPerson?'FIRST-PERSON CAMERA':'THIRD-PERSON CAMERA');}if(e.code==='KeyE'){if(insideShop){insideShop=false;if(activeShopEntrance)player.position.set(activeShopEntrance.x,0,activeShopEntrance.z+1.4);activeShopEntrance=null;notify('You left the shop');}else if(!driving&&shopEntrances.some(shop=>Math.hypot(player.position.x-shop.x,player.position.z-shop.z)<3.2)){activeShopEntrance=shopEntrances[0];insideShop=true;player.position.set(mainShop.x,0,mainShop.z+mainShop.d/2-2.0);player.rotation.y=Math.PI;notify('Welcome to the shop · Explore inside');}else if(!driving&&player.position.distanceTo(car.position)<5){driving=true;firstPerson=false;camYaw=0;camPitch=.24;cameraSafeDistance=0;notify('You entered the vehicle · Third-person camera');}else if(driving){driving=false;player.position.copy(car.position).add(new THREE.Vector3(2,0,0));notify('You left the vehicle');}}});
+addEventListener('keydown',e=>{if(e.code==='Space'){e.preventDefault();if(!driving&&!insideShop&&player.position.y<=0.001){player.userData.jumpVelocity=9.5;player.userData.jumpForwardVelocity=5.0;notify('Jump!');}}keys[e.code]=true;if(e.code==='KeyV'){firstPerson=!firstPerson;notify(firstPerson?'FIRST-PERSON CAMERA':'THIRD-PERSON CAMERA');}if(e.code==='KeyE'){if(insideShop){insideShop=false;if(activeShopEntrance)player.position.set(activeShopEntrance.x,0,activeShopEntrance.z+1.4);activeShopEntrance=null;notify('You left the shop');}else if(!driving&&shopEntrances.some(shop=>Math.hypot(player.position.x-shop.x,player.position.z-shop.z)<3.2)){activeShopEntrance=shopEntrances[0];insideShop=true;player.position.set(mainShop.x,0,mainShop.z+mainShop.d/2-2.0);player.rotation.y=Math.PI;notify('Welcome to the shop · Explore inside');}else if(!driving){const nearest=vehicles.map(v=>({v,d:player.position.distanceTo(v.object.position)})).sort((a,b)=>a.d-b.d)[0];if(nearest&&nearest.d<5.5){activeVehicle=nearest.v;driving=true;firstPerson=false;camYaw=0;camPitch=.24;cameraSafeDistance=0;notify('Entered '+activeVehicle.name+' · Press E to exit');}}else if(driving&&activeVehicle){const v=activeVehicle;driving=false;activeVehicle=null;player.position.copy(v.object.position).add(new THREE.Vector3(2,0,0));notify('You left the vehicle');}}});
 addEventListener('keyup',e=>keys[e.code]=false);
+assetLoader.load('/models/v12-goblin-compatible.glb',(gltf)=>{
+ const goblin=new THREE.Group();goblin.position.set(-8,0,4);scene.add(goblin);
+ const model=gltf.scene;model.updateMatrixWorld(true);
+ const bounds=new THREE.Box3().setFromObject(model),size=bounds.getSize(new THREE.Vector3());
+ const scale=5.4/Math.max(size.x,size.z);model.scale.setScalar(scale);model.updateMatrixWorld(true);
+ const scaled=new THREE.Box3().setFromObject(model),center=scaled.getCenter(new THREE.Vector3());
+ model.position.set(-center.x,-scaled.min.y,-center.z);
+ const wheels=[];
+ model.traverse(node=>{if(!node.isMesh)return;node.castShadow=true;node.receiveShadow=true;
+  if(/car_wheel_(BL|BR|FL|FR)_car_tire_0/i.test(node.name||'')){
+   const corner=(node.name.match(/car_wheel_(BL|BR|FL|FR)_car_tire_0/i)||[])[1]||'';
+   wheels.push({pivot:node,front:corner.startsWith('F'),rollAxis:'x'});
+  }
+ });
+ goblin.add(model);vehicles.push({id:'goblin',name:'V12 GOBLIN',object:goblin,wheels,speed:0,radius:1.35});
+ console.info('V12 Goblin loaded; tire meshes:',wheels.length);notify('V12 Goblin ready · Press E near it');
+},undefined,error=>console.error('V12 Goblin load failed',error));
+
 addEventListener('keydown',e=>{if(e.repeat)return;if(e.code==='KeyQ')switchWeapon();if(e.code==='KeyR')reloadWeapon();});
 renderer.domElement.addEventListener('pointerdown',e=>{dragging=true;lastX=e.clientX;lastY=e.clientY;renderer.domElement.setPointerCapture(e.pointerId);});
 renderer.domElement.addEventListener('pointerup',()=>dragging=false);
@@ -947,46 +966,26 @@ function animate(){requestAnimationFrame(animate);const dt=Math.min(clock.getDel
    t.vehicle.userData.vx*=Math.exp(-1.8*dt);t.vehicle.userData.vz*=Math.exp(-1.8*dt);
    }
  }
- if(driving){
-   const throttle=(keys.KeyW?1:0)-(keys.KeyS?1:0);
-   const maxForward=keys.ShiftLeft?30:21;
-   const maxReverse=8;
-   if(throttle!==0){
-     const acceleratingForward=throttle>0&&carSpeed>=0;
-     const acceleratingReverse=throttle<0&&carSpeed<=0;
-     const rate=(acceleratingForward||acceleratingReverse)?(throttle>0?11:8):24;
-     const targetSpeed=throttle>0?maxForward:-maxReverse;
-     carSpeed=THREE.MathUtils.damp(carSpeed,targetSpeed,rate,dt);
-   }else{
-     carSpeed=THREE.MathUtils.damp(carSpeed,0,2.1,dt);
-   }
-   if(Math.abs(carSpeed)<.035)carSpeed=0;
-   const steer=(keys.KeyA?1:0)-(keys.KeyD?1:0);
-   const speedFactor=THREE.MathUtils.clamp(Math.abs(carSpeed)/5,0,1);
-   const steeringLimit=THREE.MathUtils.lerp(.2,.62,speedFactor);
-   const reverseDirection=carSpeed>=0?1:-1;
-   car.rotation.y+=steer*steeringLimit*reverseDirection*dt*(1.5+speedFactor*1.5);
-   for(const wheel of carWheels){
-     wheel.pivot.rotation.y=wheel.front? steer*steeringLimit:0;
-     wheel.pivot.rotation[wheel.rollAxis]-=carSpeed*dt/0.42;
-   }
-   const carDx=-Math.sin(car.rotation.y)*carSpeed*dt;
-   const carDz=-Math.cos(car.rotation.y)*carSpeed*dt;
-   const beforeX=car.position.x,beforeZ=car.position.z;
-   moveWithCollision(car,carDx,carDz,1.35);
-   if(car.position.x===beforeX&&car.position.z===beforeZ){
-     carSpeed=0;
-   }
-   player.position.copy(car.position);player.rotation.y=car.rotation.y;player.scale.set(.78,.68,.78);legs[0].rotation.x=1.05;legs[1].rotation.x=1.05;lowerLegs[0].rotation.x=-1.05;lowerLegs[1].rotation.x=-1.05;arms[0].rotation.x=1.05;arms[1].rotation.x=1.05;lowerArms[0].rotation.x=-.9;lowerArms[1].rotation.x=-.9;
+ if(driving&&activeVehicle){
+  const v=activeVehicle,o=v.object,throttle=(keys.KeyW?1:0)-(keys.KeyS?1:0),maxForward=keys.ShiftLeft?30:21;
+  if(throttle!==0){const same=(throttle>0&&v.speed>=0)||(throttle<0&&v.speed<=0);v.speed=THREE.MathUtils.damp(v.speed,throttle>0?maxForward:-8,same?(throttle>0?11:8):24,dt);}
+  else v.speed=THREE.MathUtils.damp(v.speed,0,2.1,dt);
+  if(Math.abs(v.speed)<.035)v.speed=0;
+  const steer=(keys.KeyA?1:0)-(keys.KeyD?1:0),factor=THREE.MathUtils.clamp(Math.abs(v.speed)/5,0,1),limit=THREE.MathUtils.lerp(.2,.62,factor);
+  o.rotation.y+=steer*limit*(v.speed>=0?1:-1)*dt*(1.5+factor*1.5);
+  for(const w of v.wheels){if(w.front)w.pivot.rotation.y=steer*limit;w.pivot.rotation[w.rollAxis]-=v.speed*dt/.42;}
+  const bx=o.position.x,bz=o.position.z;moveWithCollision(o,-Math.sin(o.rotation.y)*v.speed*dt,-Math.cos(o.rotation.y)*v.speed*dt,1.35);
+  if(o.position.x===bx&&o.position.z===bz)v.speed=0;
+  player.position.copy(o.position);player.rotation.y=o.rotation.y;player.scale.set(.78,.68,.78);legs[0].rotation.x=1.05;legs[1].rotation.x=1.05;lowerLegs[0].rotation.x=-1.05;lowerLegs[1].rotation.x=-1.05;arms[0].rotation.x=1.05;arms[1].rotation.x=1.05;lowerArms[0].rotation.x=-.9;lowerArms[1].rotation.x=-.9;
  }
  else{player.scale.set(1,1,1);const move=new THREE.Vector3((keys.KeyD?1:0)-(keys.KeyA?1:0),0,(keys.KeyS?1:0)-(keys.KeyW?1:0));playerMoving=move.lengthSq()>0;if(playerMoving){move.normalize().applyAxisAngle(new THREE.Vector3(0,1,0),camYaw);const velocity=keys.ShiftLeft?8.5:4.7;const step=move.clone().multiplyScalar(velocity*dt);moveWithCollision(player,step.x,step.z,.48);heading=Math.atan2(-move.x,-move.z);player.rotation.y=THREE.MathUtils.damp(player.rotation.y,heading,12,dt);}const isRunning=playerMoving&&keys.ShiftLeft;const gait=isRunning?13:8;walkPhase+=dt*gait*(playerMoving?1:0);idlePhase+=dt;const swing=playerMoving?Math.sin(walkPhase)*(isRunning?.86:.62):0;const airborne=player.position.y>.02;const reloadDuration=weaponData[weaponIndex].reload*1000;const reloadProgress=reloading?THREE.MathUtils.clamp(1-(reloadEnds-performance.now())/reloadDuration,0,1):0;const reloadMotion=reloading?Math.sin(reloadProgress*Math.PI):0;const idleSway=Math.sin(idlePhase*1.7)*.025;const smoothJoint=(joint,value)=>{joint.rotation.x=THREE.MathUtils.damp(joint.rotation.x,value,15,dt);};smoothJoint(legs[0],airborne?-.42:swing);smoothJoint(legs[1],airborne?-.42:-swing);smoothJoint(lowerLegs[0],airborne?1.05:Math.max(0,-swing)*.85);smoothJoint(lowerLegs[1],airborne?1.05:Math.max(0,swing)*.85);smoothJoint(arms[0],airborne?-.95:(playerMoving?-swing*.82:idleSway)+reloadMotion*.62);smoothJoint(arms[1],airborne?-.95:.28+(playerMoving?swing*.14:idleSway*.5)-reloadMotion*.18);smoothJoint(lowerArms[0],airborne?-.25:-reloadMotion*1.05);smoothJoint(lowerArms[1],airborne?-.25:-.34+reloadMotion*.42);player.userData.jumpVelocity=(player.userData.jumpVelocity||0)-22*dt;player.position.y=Math.max(0,player.position.y+player.userData.jumpVelocity*dt);if(player.position.y===0){player.userData.jumpVelocity=0;player.userData.jumpForwardVelocity=0;}else if(player.userData.jumpForwardVelocity){const jumpStep=player.userData.jumpForwardVelocity*dt;moveWithCollision(player,-Math.sin(player.rotation.y)*jumpStep,-Math.cos(player.rotation.y)*jumpStep,.48);player.userData.jumpForwardVelocity*=Math.exp(-1.5*dt);}torso.rotation.z=playerMoving?Math.sin(walkPhase)*.025:Math.sin(idlePhase*1.7)*.008;torso.rotation.x=airborne?-.12:(isRunning?.1:0)+Math.sin(idlePhase*2.1)*.012;torso.position.y=1.42+Math.sin(idlePhase*2.1)*.018+(playerMoving?Math.abs(swing)*.018:0);headGroup.rotation.x=airborne?.08:Math.sin(idlePhase*2.1)*.008;headGroup.rotation.y=THREE.MathUtils.damp(headGroup.rotation.y,0,5,dt);}
  // Resolve impacts with separation and momentum, so struck actors move instead of freezing.
  const actors=[];
  for(const t of trafficCars)actors.push({object:t.vehicle,radius:t.vehicle.userData.collisionRadius,mass:t.vehicle.userData.mass,kind:'traffic'});
  for(const p of pedestrians)if(!p.dead)actors.push({object:p.person,radius:p.person.userData.collisionRadius,mass:1,kind:'pedestrian'});
- actors.push({object:car,radius:1.25,mass:5,kind:'playerCar'});
+ for(const v of vehicles)actors.push({object:v.object,radius:v.radius,mass:5,kind:'playerCar',vehicle:v});
  if(!driving)actors.push({object:player,radius:.48,mass:1.2,kind:'player'});
- const carVx=-Math.sin(car.rotation.y)*carSpeed,carVz=-Math.cos(car.rotation.y)*carSpeed;
+ const velocity=a=>a.kind==='playerCar'?{x:-Math.sin(a.vehicle.object.rotation.y)*a.vehicle.speed,z:-Math.cos(a.vehicle.object.rotation.y)*a.vehicle.speed}:{x:a.object.userData.vx||0,z:a.object.userData.vz||0};
  for(let i=0;i<actors.length;i++)for(let j=i+1;j<actors.length;j++){
    const a=actors[i],b=actors[j],dx=b.object.position.x-a.object.position.x,dz=b.object.position.z-a.object.position.z;
    const minDist=a.radius+b.radius,distSq=dx*dx+dz*dz;
@@ -995,20 +994,20 @@ function animate(){requestAnimationFrame(animate);const dt=Math.min(clock.getDel
    const invA=1/a.mass,invB=1/b.mass,total=invA+invB;
    a.object.position.x-=nx*overlap*(invA/total);a.object.position.z-=nz*overlap*(invA/total);
    b.object.position.x+=nx*overlap*(invB/total);b.object.position.z+=nz*overlap*(invB/total);
-   const vx=actor=>actor.kind==='playerCar'?carVx:(actor.object.userData.vx||0);
-   const vz=actor=>actor.kind==='playerCar'?carVz:(actor.object.userData.vz||0);
-   const relative=(vx(b)-vx(a))*nx+(vz(b)-vz(a))*nz;
+   const va=velocity(a),vb=velocity(b),relative=(vb.x-va.x)*nx+(vb.z-va.z)*nz;
    if(relative<0){
      const impulse=-(1.28*relative)/total,ix=impulse*nx,iz=impulse*nz;
      if(a.kind!=='playerCar'){a.object.userData.vx=(a.object.userData.vx||0)-ix*invA;a.object.userData.vz=(a.object.userData.vz||0)-iz*invA;}
      if(b.kind!=='playerCar'){b.object.userData.vx=(b.object.userData.vx||0)+ix*invB;b.object.userData.vz=(b.object.userData.vz||0)+iz*invB;}
-     if(a.kind==='playerCar'||b.kind==='playerCar')carSpeed*=.72;
+     if(a.kind==='playerCar')a.vehicle.speed*=.72;
+   if(b.kind==='playerCar')b.vehicle.speed*=.72;
    }
  }
- const target=driving?car.position.clone().add(new THREE.Vector3(0,1.25,0)):player.position.clone().add(new THREE.Vector3(0,1.5,0));
- if(firstPerson){const angle=driving?car.rotation.y:player.rotation.y;camera.position.copy(target).add(new THREE.Vector3(0,driving?1.0:.25,0));camera.position.x-=Math.sin(angle+camYaw)*.2;camera.position.z-=Math.cos(angle+camYaw)*.2;camera.rotation.set(-camPitch,angle+camYaw,0,'YXZ');}
- else{const dist=driving?10.5:7;const followYaw=camYaw+(driving?car.rotation.y:0);desiredCam.set(Math.sin(followYaw)*dist,driving?4.0+camPitch*3:2.5+camPitch*4,Math.cos(followYaw)*dist).add(target);const smoothedCam=camera.position.clone().lerp(desiredCam,1-Math.exp(-5*dt));placeCameraWithCollision(target,smoothedCam,dt);camera.lookAt(target);}
- speedEl.textContent=String(Math.round(Math.abs(carSpeed)*3.6)).padStart(3,'0');mode.textContent=(driving?'DRIVING':'ON FOOT')+' · '+(firstPerson?'FIRST PERSON':'THIRD PERSON');crosshair.style.display=(!driving&&!insideShop)?'block':'none';
+ const driven=driving&&activeVehicle?activeVehicle.object:null;
+ const target=driven?driven.position.clone().add(new THREE.Vector3(0,1.25,0)):player.position.clone().add(new THREE.Vector3(0,1.5,0));
+ if(firstPerson){const angle=driven?driven.rotation.y:player.rotation.y;camera.position.copy(target).add(new THREE.Vector3(0,driven?1.0:.25,0));camera.position.x-=Math.sin(angle+camYaw)*.2;camera.position.z-=Math.cos(angle+camYaw)*.2;camera.rotation.set(-camPitch,angle+camYaw,0,'YXZ');}
+ else{const dist=driven?10.5:7;const followYaw=camYaw+(driven?driven.rotation.y:0);desiredCam.set(Math.sin(followYaw)*dist,driven?4.0+camPitch*3:2.5+camPitch*4,Math.cos(followYaw)*dist).add(target);const smoothedCam=camera.position.clone().lerp(desiredCam,1-Math.exp(-5*dt));placeCameraWithCollision(target,smoothedCam,dt);camera.lookAt(target);}
+ speedEl.textContent=String(Math.round(Math.abs(activeVehicle?.speed||0)*3.6)).padStart(3,'0');mode.textContent=(driving?'DRIVING':'ON FOOT')+' · '+(firstPerson?'FIRST PERSON':'THIRD PERSON');crosshair.style.display=(!driving&&!insideShop)?'block':'none';
  weaponHud.style.display=(!driving&&!insideShop)?'block':'none';
  renderer.render(scene,camera);
 }
