@@ -490,7 +490,23 @@ function animateKhalilSkeleton(dt,state,phase,idleTime){
     if(!bone||!rest)continue;
     euler.set(angles[0],angles[1],angles[2],'XYZ');
     delta.setFromEuler(euler);
-    const target=rest.clone().multiply(delta);
+    // Arms and legs on this scanned Mixamo rig use rotated local bone axes.
+    // Apply their swing in world space, then convert back to the parent's local space.
+    let target;
+    if(key==='leftArm'||key==='rightArm'||key==='leftForeArm'||key==='rightForeArm'||
+       key==='leftUpLeg'||key==='rightUpLeg'||key==='leftLeg'||key==='rightLeg'){
+      bone.parent?.updateWorldMatrix(true,false);
+      const parentWorld=new THREE.Quaternion();
+      if(bone.parent)bone.parent.getWorldQuaternion(parentWorld);
+      const restWorld=parentWorld.clone().multiply(rest);
+      const axis=(key==='leftArm'||key==='rightArm'||key==='leftForeArm'||key==='rightForeArm')
+        ?new THREE.Vector3(0,0,1):new THREE.Vector3(1,0,0);
+      const worldDelta=new THREE.Quaternion().setFromAxisAngle(axis,angles[0]||angles[2]||0);
+      const targetWorld=worldDelta.multiply(restWorld);
+      target=parentWorld.invert().multiply(targetWorld);
+    }else{
+      target=rest.clone().multiply(delta);
+    }
     bone.quaternion.slerp(target,1-Math.exp(14*dt));
   }
 }
