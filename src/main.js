@@ -517,6 +517,9 @@ const characterLoader=new GLTFLoader();
 characterLoader.load('/models/CoolMan.glb',(gltf)=>{
   const avatar=gltf.scene;
   avatar.name='CoolMan';
+  // Correct only the visual model's facing direction; do not change movement,
+  // animation clips, weapon attachment, camera, or collision logic.
+  avatar.rotation.y=Math.PI;
   avatar.updateMatrixWorld(true);
   // Fit the scanned character to the existing player height and ground level.
   const bounds=new THREE.Box3().setFromObject(avatar);
