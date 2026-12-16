@@ -578,7 +578,19 @@ characterLoader.load('/models/CoolMan.glb',(gltf)=>{
     for(const clip of gltf.animations){
       const name=clip.name.toLowerCase();
       const state=/run|sprint/.test(name)?'run':/walk|move/.test(name)?'walk':/jump|air/.test(name)?'jump':/idle|stand|breath|pose/.test(name)?'idle':null;
-      if(state&&!playerActions[state])playerActions[state]=playerMixer.clipAction(clip);
+      if(state&&!playerActions[state]){
+        // Keep locomotion in-place: the source walking clip contains root/hips
+        // translation, which otherwise moves the avatar away from the game player
+        // and makes the follow camera appear to lose the character.
+        const safeClip=clip.clone();
+        if(state==='walk'){
+          safeClip.tracks=safeClip.tracks.filter(track=>{
+            const trackName=track.name.toLowerCase();
+            return !(trackName.includes('hips')&&(trackName.endsWith('.position')||trackName.endsWith('.translation')));
+          });
+        }
+        playerActions[state]=playerMixer.clipAction(safeClip);
+      }
     }
     if(!playerActions.idle)playerActions.idle=playerMixer.clipAction(gltf.animations[0]);
     if(!playerActions.run&&playerActions.walk)playerActions.run=playerActions.walk;
