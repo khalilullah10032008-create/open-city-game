@@ -902,12 +902,53 @@ assetLoader.load('/models/v12-goblin-compatible.glb',(gltf)=>{
   const selected=materials.map(material=>{
    if(!material)return material;
    const materialName=material.name||'';
-   goblinMaterialReport.push({mesh:meshName,material:materialName,color:material.color?.getHexString?.()||null,map:!!material.map,mapImage:material.map?.image?`${material.map.image.width||'?'}x${material.map.image.height||'?'}`:null,vertexColors:!!material.vertexColors,metalness:material.metalness,roughness:material.roughness});
-   const isBodyPaint=/(body|paint|carrosserie|exterior)/i.test(meshName+' '+materialName)
-    && !/(glass|window|windshield|wheel|tyre|tire|rim|light|lamp|chrome|metal|grille|interior|shadow|trim)/i.test(meshName+' '+materialName);
-   if(!isBodyPaint)return material;
+   // The model's true exterior shell is this single mesh. Its base-colour
+   // texture is black, so tint the texture pixels themselves while retaining
+   // their shading. Do not touch wheel, brake, glass, tyre or clearcoat meshes.
+   const isMainBody=meshName==='car_body_car_body_0'&&materialName==='car_body';
+   if(!isMainBody)return material;
    const paint=material.clone();
-   paint.color.set(0x228B22);
+   if(paint.map&&paint.map.image){
+    try{
+     const source=paint.map.image;
+     const width=source.naturalWidth||source.videoWidth||source.width;
+     const height=source.naturalHeight||source.videoHeight||source.height;
+     if(width&&height){
+      const canvas=document.createElement('canvas');
+      canvas.width=width;canvas.height=height;
+      const context=canvas.getContext('2d',{willReadFrequently:true});
+      context.drawImage(source,0,0,width,height);
+      const pixels=context.getImageData(0,0,width,height);
+      const data=pixels.data;
+      for(let i=0;i<data.length;i+=4){
+       const red=data[i],green=data[i+1],blue=data[i+2];
+       const max=Math.max(red,green,blue),min=Math.min(red,green,blue);
+       // Recolour neutral/greyscale paint pixels only; retain naturally
+       // coloured details and alpha. A gentle gamma lift prevents black
+       // source paint from remaining nearly black after tinting.
+       if(max-min<24&&max>8){
+        const luminance=.2126*red+.7152*green+.0722*blue;
+        const level=Math.min(255,255*Math.pow(luminance/255,.55));
+        data[i]=Math.round(level*.12);
+        data[i+1]=Math.round(level*.72);
+        data[i+2]=Math.round(level*.12);
+       }
+      }
+      context.putImageData(pixels,0,0);
+      paint.map=paint.map.clone();
+      paint.map.image=canvas;
+      paint.map.needsUpdate=true;
+     }else{
+      paint.map=null;
+     }
+    }catch(error){
+     console.warn('V12 body texture tint unavailable; using solid Forest Green:',error);
+     paint.map=null;
+    }
+   }
+   paint.color.set(0xffffff);
+   paint.roughness=.28;
+   paint.metalness=.22;
    recoloredBodyMaterials++;
    return paint;
   });
@@ -919,7 +960,7 @@ assetLoader.load('/models/v12-goblin-compatible.glb',(gltf)=>{
   }
  });
  goblin.add(model);vehicles.push({id:'goblin',name:'V12 GOBLIN',object:goblin,wheels,speed:0,radius:1.55});
- console.info('V12 Goblin loaded; tire meshes:',wheels.length,'body paint materials recoloured:',recoloredBodyMaterials);console.table(goblinMaterialReport);notify('V12 Goblin ready · Press E near it');
+ console.info('V12 Goblin loaded; tire meshes:',wheels.length,'main body materials recoloured:',recoloredBodyMaterials);console.table(goblinMaterialReport);notify('V12 Goblin ready · Press E near it');
 },undefined,error=>console.error('V12 Goblin load failed',error));
 
 addEventListener('keydown',e=>{if(e.repeat)return;if(e.code==='KeyQ')switchWeapon();if(e.code==='KeyR')reloadWeapon();});
