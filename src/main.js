@@ -572,8 +572,12 @@ characterLoader.load('/models/CoolMan.glb',(gltf)=>{
     handBone.add(weaponRoot);
     // Mount the weapon in front of the right palm, with its barrel pointing
     // along the character's forward direction. These offsets are local to the hand.
-    weaponRoot.position.set(.035,-.015,.055);
-    weaponRoot.rotation.set(-Math.PI/2,0,Math.PI/2);
+    // The hand bone already carries the wrist orientation. Keep the pistol
+    // aligned with the character's forward axis instead of rotating it down
+    // into the palm (which made it look like a brown block).
+    weaponRoot.position.set(.015,-.025,.045);
+    weaponRoot.rotation.set(0,0,0);
+    weaponRoot.scale.set(.82,.82,.82);
     console.info('Weapon attached to Cool Man right hand:',handBone.name);
   }else{
     playerAvatar.add(weaponRoot);
@@ -593,7 +597,9 @@ characterLoader.load('/models/CoolMan.glb',(gltf)=>{
         if(state==='walk'){
           safeClip.tracks=safeClip.tracks.filter(track=>{
             const trackName=track.name.toLowerCase();
-            return !(trackName.includes('hips')&&(trackName.endsWith('.position')||trackName.endsWith('.translation')));
+            const movesRoot=/(hips|root|armature)/i.test(trackName);
+            const isTranslation=/\.(position|translation)$/i.test(trackName);
+            return !(movesRoot&&isTranslation);
           });
         }
         playerActions[state]=playerMixer.clipAction(safeClip);
