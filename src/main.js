@@ -599,7 +599,8 @@ characterLoader.load('/models/CoolMan.glb',(gltf)=>{
     weaponSocket.position.set(0,0,0);
     weaponSocket.rotation.set(0,0,0);
     weaponSocket.scale.set(1,1,1);
-    weaponRoot.position.set(.015,-.025,-.055);
+    // Align the grip centre with the wrist socket, not the centre of the gun body.
+    weaponRoot.position.set(0,.19,-.11);
     weaponRoot.rotation.set(0,0,0);
     weaponRoot.scale.set(.72,.72,.72);
     weaponRoot.userData.attachedHand=handBone.name;
