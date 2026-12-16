@@ -607,7 +607,11 @@ characterLoader.load('/models/CoolMan.glb',(gltf)=>{
             const trackName=track.name.toLowerCase();
             const movesRoot=/(hips|root|armature)/i.test(trackName);
             const isTranslation=/\.(position|translation)$/i.test(trackName);
-            return !(movesRoot&&isTranslation);
+            // Keep the weapon arm steady while the legs perform the walk cycle.
+            // The source walk swings the right arm behind the body, carrying the
+            // pistol away from the palm. Exclude the whole right arm/hand/finger chain.
+            const swingsWeaponArm=/right(shoulder|arm|forearm|hand)/i.test(trackName);
+            return !(movesRoot&&isTranslation)&&!swingsWeaponArm;
           });
         }
         playerActions[state]=playerMixer.clipAction(safeClip);
