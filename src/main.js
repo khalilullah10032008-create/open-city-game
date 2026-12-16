@@ -580,8 +580,10 @@ characterLoader.load('/models/CoolMan.glb',(gltf)=>{
     // into the palm (which made it look like a brown block).
     // Keep the pistol parented to the right-hand bone so it follows the wrist
     // without detaching during the imported walking animation.
-    weaponRoot.position.set(.025,-.015,.075);
-    weaponRoot.rotation.set(Math.PI/2,0,Math.PI);
+    // Weapon meshes are built facing the character's local -Z direction.
+    // Keep the wrist's local rotation so the barrel stays aligned with the palm.
+    weaponRoot.position.set(0,-.035,-.055);
+    weaponRoot.rotation.set(0,0,0);
     weaponRoot.scale.set(.72,.72,.72);
     weaponRoot.userData.attachedHand=handBone.name;
     console.info('Weapon locked to Cool Man right hand:',handBone.name);
