@@ -937,13 +937,19 @@ assetLoader.load('/models/v12-goblin-compatible.glb',(gltf)=>{
   const wheelBounds=new THREE.Box3();
   for(const part of parts)wheelBounds.union(new THREE.Box3().setFromObject(part));
   const worldCenter=wheelBounds.getCenter(new THREE.Vector3());
-  const pivot=new THREE.Group();
-  pivot.name='V12_WHEEL_PIVOT_'+corner;
-  model.add(pivot);
-  pivot.position.copy(model.worldToLocal(worldCenter.clone()));
-  pivot.updateMatrixWorld(true);
-  for(const part of parts)pivot.attach(part);
-  wheels.push({pivot,front:corner.startsWith('F'),rollAxis:'x'});
+  // Keep steering and rolling on separate nested pivots. Applying both
+  // Euler rotations to one pivot couples the axes and makes the wheel wobble
+  // as it steers. The outer pivot only steers; the inner pivot only rolls.
+  const steeringPivot=new THREE.Group();
+  steeringPivot.name='V12_STEERING_PIVOT_'+corner;
+  model.add(steeringPivot);
+  steeringPivot.position.copy(model.worldToLocal(worldCenter.clone()));
+  const rollingPivot=new THREE.Group();
+  rollingPivot.name='V12_ROLLING_PIVOT_'+corner;
+  steeringPivot.add(rollingPivot);
+  model.updateMatrixWorld(true);
+  for(const part of parts)rollingPivot.attach(part);
+  wheels.push({pivot:steeringPivot,rollPivot:rollingPivot,front:corner.startsWith('F'),rollAxis:'x'});
  }
  goblin.add(model);vehicles.push({id:'goblin',name:'V12 GOBLIN',object:goblin,wheels,speed:0,radius:1.55});
  console.info('V12 Goblin loaded; tire meshes:',wheels.length,'main body materials recoloured:',recoloredBodyMaterials);console.table(goblinMaterialReport);notify('V12 Goblin ready · Press E near it');
@@ -1030,7 +1036,7 @@ function animate(){requestAnimationFrame(animate);const dt=Math.min(clock.getDel
   if(Math.abs(v.speed)<.035)v.speed=0;
   const steer=(keys.KeyA?1:0)-(keys.KeyD?1:0),factor=THREE.MathUtils.clamp(Math.abs(v.speed)/5,0,1),limit=THREE.MathUtils.lerp(.2,.62,factor);
   o.rotation.y+=steer*limit*(v.speed>=0?1:-1)*dt*(1.5+factor*1.5);
-  for(const w of v.wheels){if(w.front)w.pivot.rotation.y=steer*limit;w.pivot.rotation[w.rollAxis]-=v.speed*dt/.42;}
+  for(const w of v.wheels){if(w.front)w.pivot.rotation.y=steer*limit;w.rollPivot.rotation[w.rollAxis]-=v.speed*dt/.42;}
   const bx=o.position.x,bz=o.position.z;moveWithCollision(o,-Math.sin(o.rotation.y)*v.speed*dt,-Math.cos(o.rotation.y)*v.speed*dt,1.35);
   if(o.position.x===bx&&o.position.z===bz)v.speed=0;
   player.position.copy(o.position);player.position.y-=.48;player.rotation.y=o.rotation.y;player.visible=true;player.scale.set(.78,.68,.78);legs[0].rotation.x=1.05;legs[1].rotation.x=1.05;lowerLegs[0].rotation.x=-1.05;lowerLegs[1].rotation.x=-1.05;arms[0].rotation.x=1.05;arms[1].rotation.x=1.05;lowerArms[0].rotation.x=-.9;lowerArms[1].rotation.x=-.9;
