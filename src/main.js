@@ -540,25 +540,29 @@ characterLoader.load('/models/CoolMan.glb',(gltf)=>{
   playerAvatar.add(avatar);
   // This GLB is rigged but has no baked animation clips. Bind its actual
   // Mixamo skeleton and drive the bones procedurally for idle, walk, run and jump.
+  // Cool Man uses colon-separated Mixamo names (for example
+  // "mixamorig:RightHand_77"), unlike the older Khalil rig's underscore names.
+  // Normalize punctuation and numeric suffixes before matching so custom poses
+  // bind to the actual imported skeleton instead of silently doing nothing.
   avatar.traverse(node=>{
     if(!node.isBone)return;
-    const name=node.name||'';
-    const match=(pattern)=>pattern.test(name);
-    if(match(/mixamorig_Hips/i))khalilBones.hips=node;
-    else if(match(/^mixamorig_Spine2_\d{2}$/i))khalilBones.spine2=node;
-    else if(match(/^mixamorig_Spine1_\d{2}$/i))khalilBones.spine1=node;
-    else if(match(/^mixamorig_Spine_\d{2}$/i))khalilBones.spine=node;
-    else if(match(/^mixamorig_Head_\d{2}$/i)&&!match(/HeadTop|Head_06_/i))khalilBones.head=node;
-    else if(match(/^mixamorig_LeftUpLeg_\d{3}$/i))khalilBones.leftUpLeg=node;
-    else if(match(/^mixamorig_RightUpLeg_\d{3}$/i))khalilBones.rightUpLeg=node;
-    else if(match(/^mixamorig_LeftLeg_\d{3}$/i))khalilBones.leftLeg=node;
-    else if(match(/^mixamorig_RightLeg_\d{2,3}$/i))khalilBones.rightLeg=node;
-    else if(match(/^mixamorig_LeftFoot_\d{3}$/i))khalilBones.leftFoot=node;
-    else if(match(/^mixamorig_RightFoot_\d{3}$/i))khalilBones.rightFoot=node;
-    else if(match(/^mixamorig_LeftArm_\d{3}$/i)&&!match(/ForeArm/))khalilBones.leftArm=node;
-    else if(match(/^mixamorig_RightArm_\d{3}$/i)&&!match(/ForeArm/))khalilBones.rightArm=node;
-    else if(match(/^mixamorig_LeftForeArm_\d{3}$/i))khalilBones.leftForeArm=node;
-    else if(match(/^mixamorig_RightForeArm_\d{3}$/i))khalilBones.rightForeArm=node;
+    const n=(node.name||'').toLowerCase().replace(/[^a-z0-9]/g,'');
+    const has=(part)=>n.includes('mixamorig'+part);
+    if(has('hips')&&!khalilBones.hips)khalilBones.hips=node;
+    else if(has('spine2')&&!khalilBones.spine2)khalilBones.spine2=node;
+    else if(has('spine1')&&!khalilBones.spine1)khalilBones.spine1=node;
+    else if(has('spine')&&!/spine[12]/.test(n)&&!khalilBones.spine)khalilBones.spine=node;
+    else if(has('head')&&!n.includes('headtop')&&!khalilBones.head)khalilBones.head=node;
+    else if(has('leftupleg')&&!khalilBones.leftUpLeg)khalilBones.leftUpLeg=node;
+    else if(has('rightupleg')&&!khalilBones.rightUpLeg)khalilBones.rightUpLeg=node;
+    else if(has('leftleg')&&!n.includes('leftupleg')&&!khalilBones.leftLeg)khalilBones.leftLeg=node;
+    else if(has('rightleg')&&!n.includes('rightupleg')&&!khalilBones.rightLeg)khalilBones.rightLeg=node;
+    else if(has('leftfoot')&&!khalilBones.leftFoot)khalilBones.leftFoot=node;
+    else if(has('rightfoot')&&!khalilBones.rightFoot)khalilBones.rightFoot=node;
+    else if(has('leftarm')&&!n.includes('leftforearm')&&!khalilBones.leftArm)khalilBones.leftArm=node;
+    else if(has('rightarm')&&!n.includes('rightforearm')&&!khalilBones.rightArm)khalilBones.rightArm=node;
+    else if(has('leftforearm')&&!khalilBones.leftForeArm)khalilBones.leftForeArm=node;
+    else if(has('rightforearm')&&!khalilBones.rightForeArm)khalilBones.rightForeArm=node;
   });
   for(const [key,bone] of Object.entries(khalilBones))khalilRestRotations.set(key,bone.quaternion.clone());
   console.info('Khalil rig mapped:',Object.keys(khalilBones));
