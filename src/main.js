@@ -888,6 +888,7 @@ assetLoader.load('/models/v12-goblin-compatible.glb',(gltf)=>{
  const scale=8.2/Math.max(size.x,size.z);model.scale.setScalar(scale);model.updateMatrixWorld(true);
  const scaled=new THREE.Box3().setFromObject(model),center=scaled.getCenter(new THREE.Vector3());
  model.position.set(-center.x,-scaled.min.y,-center.z);
+ const wheelParts={BL:[],BR:[],FL:[],FR:[]};
  const wheels=[];
  let recoloredBodyMaterials=0;
  const goblinMaterialReport=[];
@@ -921,12 +922,26 @@ assetLoader.load('/models/v12-goblin-compatible.glb',(gltf)=>{
    return paint;
   });
   node.material=Array.isArray(node.material)?materials.map((material,index)=>selected[index]):selected[0];
-  const match=meshName.match(/car_wheel(?:_body)?_(BL|BR|FL|FR)/i);
-  if(match){
-   const corner=match[1].toUpperCase();
-   wheels.push({pivot:node,front:corner.startsWith('F'),rollAxis:'x'});
-  }
+  const match=meshName.match(/^car_wheel_(BL|BR|FL|FR)_/i);
+  if(match)wheelParts[match[1].toUpperCase()].push(node);
  });
+ // The tyre and rim/body are separate meshes. Group each pair around one
+ // shared centre so front steering and wheel rolling cannot wobble them apart.
+ model.updateMatrixWorld(true);
+ for(const corner of ['BL','BR','FL','FR']){
+  const parts=wheelParts[corner];
+  if(!parts.length)continue;
+  const worldCenter=new THREE.Vector3();
+  for(const part of parts)worldCenter.add(part.getWorldPosition(new THREE.Vector3()));
+  worldCenter.multiplyScalar(1/parts.length);
+  const pivot=new THREE.Group();
+  pivot.name='V12_WHEEL_PIVOT_'+corner;
+  model.add(pivot);
+  pivot.position.copy(model.worldToLocal(worldCenter.clone()));
+  pivot.updateMatrixWorld(true);
+  for(const part of parts)pivot.attach(part);
+  wheels.push({pivot,front:corner.startsWith('F'),rollAxis:'x'});
+ }
  goblin.add(model);vehicles.push({id:'goblin',name:'V12 GOBLIN',object:goblin,wheels,speed:0,radius:1.55});
  console.info('V12 Goblin loaded; tire meshes:',wheels.length,'main body materials recoloured:',recoloredBodyMaterials);console.table(goblinMaterialReport);notify('V12 Goblin ready · Press E near it');
 },undefined,error=>console.error('V12 Goblin load failed',error));
