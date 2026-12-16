@@ -890,6 +890,7 @@ assetLoader.load('/models/v12-goblin-compatible.glb',(gltf)=>{
  model.position.set(-center.x,-scaled.min.y,-center.z);
  const wheels=[];
  let recoloredBodyMaterials=0;
+ const goblinMaterialReport=[];
  model.traverse(node=>{
   if(!node.isMesh)return;
   node.castShadow=true;node.receiveShadow=true;
@@ -901,6 +902,7 @@ assetLoader.load('/models/v12-goblin-compatible.glb',(gltf)=>{
   const selected=materials.map(material=>{
    if(!material)return material;
    const materialName=material.name||'';
+   goblinMaterialReport.push({mesh:meshName,material:materialName,color:material.color?.getHexString?.()||null,map:!!material.map,mapImage:material.map?.image?`${material.map.image.width||'?'}x${material.map.image.height||'?'}`:null,vertexColors:!!material.vertexColors,metalness:material.metalness,roughness:material.roughness});
    const isBodyPaint=/(body|paint|carrosserie|exterior)/i.test(meshName+' '+materialName)
     && !/(glass|window|windshield|wheel|tyre|tire|rim|light|lamp|chrome|metal|grille|interior|shadow|trim)/i.test(meshName+' '+materialName);
    if(!isBodyPaint)return material;
@@ -917,7 +919,7 @@ assetLoader.load('/models/v12-goblin-compatible.glb',(gltf)=>{
   }
  });
  goblin.add(model);vehicles.push({id:'goblin',name:'V12 GOBLIN',object:goblin,wheels,speed:0,radius:1.55});
- console.info('V12 Goblin loaded; tire meshes:',wheels.length,'body paint materials recoloured:',recoloredBodyMaterials);notify('V12 Goblin ready · Press E near it');
+ console.info('V12 Goblin loaded; tire meshes:',wheels.length,'body paint materials recoloured:',recoloredBodyMaterials);console.table(goblinMaterialReport);notify('V12 Goblin ready · Press E near it');
 },undefined,error=>console.error('V12 Goblin load failed',error));
 
 addEventListener('keydown',e=>{if(e.repeat)return;if(e.code==='KeyQ')switchWeapon();if(e.code==='KeyR')reloadWeapon();});
@@ -995,7 +997,7 @@ function animate(){requestAnimationFrame(animate);const dt=Math.min(clock.getDel
    }
  }
  if(driving&&activeVehicle){
-  const v=activeVehicle,o=v.object,throttle=(keys.KeyW?1:0)-(keys.KeyS?1:0),maxForward=keys.ShiftLeft?30:21;
+  const v=activeVehicle,o=v.object,throttle=(keys.KeyW?1:0)-(keys.KeyS?1:0),maxForward=v.id==='goblin'?(keys.ShiftLeft?48:34):(keys.ShiftLeft?30:21);
   if(throttle!==0){const same=(throttle>0&&v.speed>=0)||(throttle<0&&v.speed<=0);v.speed=THREE.MathUtils.damp(v.speed,throttle>0?maxForward:-8,same?(throttle>0?11:8):24,dt);}
   else v.speed=THREE.MathUtils.damp(v.speed,0,2.1,dt);
   if(Math.abs(v.speed)<.035)v.speed=0;
