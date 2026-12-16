@@ -517,6 +517,9 @@ const characterLoader=new GLTFLoader();
 characterLoader.load('/models/CoolMan.glb',(gltf)=>{
   const avatar=gltf.scene;
   avatar.name='CoolMan';
+  // Cool Man's source model faces opposite the game's forward (-Z) direction.
+  // Rotate only the visual model; keep the player movement/collision root unchanged.
+  avatar.rotation.y=Math.PI;
   avatar.updateMatrixWorld(true);
   // Fit the scanned character to the existing player height and ground level.
   const bounds=new THREE.Box3().setFromObject(avatar);
@@ -575,10 +578,13 @@ characterLoader.load('/models/CoolMan.glb',(gltf)=>{
     // The hand bone already carries the wrist orientation. Keep the pistol
     // aligned with the character's forward axis instead of rotating it down
     // into the palm (which made it look like a brown block).
-    weaponRoot.position.set(.015,-.025,.045);
-    weaponRoot.rotation.set(0,0,0);
-    weaponRoot.scale.set(.82,.82,.82);
-    console.info('Weapon attached to Cool Man right hand:',handBone.name);
+    // Keep the pistol parented to the right-hand bone so it follows the wrist
+    // without detaching during the imported walking animation.
+    weaponRoot.position.set(.025,-.015,.075);
+    weaponRoot.rotation.set(Math.PI/2,0,Math.PI);
+    weaponRoot.scale.set(.72,.72,.72);
+    weaponRoot.userData.attachedHand=handBone.name;
+    console.info('Weapon locked to Cool Man right hand:',handBone.name);
   }else{
     playerAvatar.add(weaponRoot);
     weaponRoot.position.set(.34,1.05,-.22);
