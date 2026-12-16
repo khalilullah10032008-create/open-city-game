@@ -467,11 +467,13 @@ for(const x of [-1,1])for(const z of [-1.35,1.35]){
   const wheelPivot=new THREE.Group();
   wheelPivot.position.set(x,.48,z);
   car.add(wheelPivot);
+  const rollingPivot=new THREE.Group();
+  wheelPivot.add(rollingPivot);
   const wheel=new THREE.Mesh(new THREE.CylinderGeometry(.42,.42,.28,16),rubber);
   wheel.rotation.z=Math.PI/2;
   wheel.castShadow=true;
-  wheelPivot.add(wheel);
-  carWheels.push({pivot:wheelPivot,wheel,front:z<0});
+  rollingPivot.add(wheel);
+  carWheels.push({pivot:wheelPivot,rollPivot:rollingPivot,wheel,front:z<0});
 }
 for(const x of [-.72,.72]){const light=new THREE.Mesh(new THREE.BoxGeometry(.35,.18,.06),mat(0xffe9b0));light.position.set(x,.92,-2.13);car.add(light);}
 car.rotation.y=0;
@@ -658,18 +660,20 @@ assetLoader.load('/models/5_lots_terrace_houses.glb',(gltf)=>{
     let pivot=axlePivots.get(cluster);
     if(!pivot){
       pivot=new THREE.Group();
-      // Pivot is located at the actual wheel centre in car-local coordinates.
+      // Outer pivot steers around the axle centre; its child spins independently.
       pivot.position.set(axleCenter.x-carCenter.x,center.y,axleCenter.z-carCenter.z);
       pivot.userData.front=axleCenter.z<carCenter.z;
       detailedCar.add(pivot);
-      axlePivots.set(cluster,pivot);
-      carWheels.push({pivot,wheel:null,front:pivot.userData.front,rollAxis:wheelParts.find(part=>part.cluster===cluster)?.rollAxis||'x'});
+      const rollingPivot=new THREE.Group();
+      rollingPivot.name='COMPACT_ROLL_PIVOT_'+cluster;
+      pivot.add(rollingPivot);
+      axlePivots.set(cluster,{steering:pivot,rolling:rollingPivot});
+      carWheels.push({pivot,rollPivot:rollingPivot,wheel:null,front:pivot.userData.front,rollAxis:wheelParts.find(part=>part.cluster===cluster)?.rollAxis||'x'});
     }
-    // Geometry vertices are still in normalized model coordinates. Offset the
-    // child by the negative axle centre so its vertices sit around the pivot,
-    // rather than adding the centre offset a second time (which pushed wheels out).
+    // Offset each wheel mesh into the rolling pivot's local axle-centred space.
+    const pivots=axlePivots.get(cluster);
     mesh.position.set(-(axleCenter.x),-center.y,-(axleCenter.z));
-    pivot.add(mesh);
+    pivots.rolling.add(mesh);
   });
   console.info('Detailed compact car loaded with '+wheelParts.length+' articulated wheel parts. Five-house development was not added.');
 },undefined,error=>{
@@ -1036,7 +1040,7 @@ function animate(){requestAnimationFrame(animate);const dt=Math.min(clock.getDel
   if(Math.abs(v.speed)<.035)v.speed=0;
   const steer=(keys.KeyA?1:0)-(keys.KeyD?1:0),factor=THREE.MathUtils.clamp(Math.abs(v.speed)/5,0,1),limit=THREE.MathUtils.lerp(.2,.62,factor);
   o.rotation.y+=steer*limit*(v.speed>=0?1:-1)*dt*(1.5+factor*1.5);
-  for(const w of v.wheels){if(w.front)w.pivot.rotation.y=steer*limit;w.rollPivot.rotation[w.rollAxis]-=v.speed*dt/.42;}
+  for(const w of v.wheels){if(w.front)w.pivot.rotation.y=steer*limit;(w.rollPivot||w.pivot).rotation[w.rollAxis||'x']-=v.speed*dt/.42;}
   const bx=o.position.x,bz=o.position.z;moveWithCollision(o,-Math.sin(o.rotation.y)*v.speed*dt,-Math.cos(o.rotation.y)*v.speed*dt,1.35);
   if(o.position.x===bx&&o.position.z===bz)v.speed=0;
   player.position.copy(o.position);player.position.y-=.48;player.rotation.y=o.rotation.y;player.visible=true;player.scale.set(.78,.68,.78);legs[0].rotation.x=1.05;legs[1].rotation.x=1.05;lowerLegs[0].rotation.x=-1.05;lowerLegs[1].rotation.x=-1.05;arms[0].rotation.x=1.05;arms[1].rotation.x=1.05;lowerArms[0].rotation.x=-.9;lowerArms[1].rotation.x=-.9;
