@@ -583,19 +583,17 @@ characterLoader.load('/models/CoolMan.glb',(gltf)=>{
       const state=/run|sprint/.test(name)?'run':/walk|move/.test(name)?'walk':/jump|air/.test(name)?'jump':/idle|stand|breath|pose/.test(name)?'idle':null;
       if(!state||playerActions[state])continue;
 
-      // Keep the imported animation's original bone rotations and timing, but
-      // remove position keys on the root/hips. Those keys contain in-place
-      // root motion that makes the character slide forward/back inside the
-      // player controller while the controller is already moving him.
+      // Cool Man's exported locomotion clip contains translation channels
+      // for many skeleton bones. The game controller already moves the player
+      // through the world, so keep the original rotation animation but remove
+      // every bone position channel from the WALK clip to prevent root/bone drift.
       const clip=sourceClip.clone();
-      clip.tracks=clip.tracks.filter(track=>{
-        const trackName=track.name.toLowerCase();
-        const path=trackName.split('.').pop();
-        const target=trackName.slice(0,trackName.lastIndexOf('.'));
-        const isPosition=path==='position'||path==='translation';
-        const isRootOrHips=/(^|[^a-z])(hips|root|armature)([^a-z]|$)/i.test(target);
-        return !(isPosition&&isRootOrHips);
-      });
+      if(state==='walk'||state==='run'){
+        clip.tracks=clip.tracks.filter(track=>{
+          const path=track.name.toLowerCase().split('.').pop();
+          return path!=='position'&&path!=='translation';
+        });
+      }
       playerActions[state]=playerMixer.clipAction(clip);
     }
     if(!playerActions.idle)playerActions.idle=playerMixer.clipAction(gltf.animations[0]);
