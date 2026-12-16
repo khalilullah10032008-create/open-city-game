@@ -557,21 +557,28 @@ characterLoader.load('/models/CoolMan.glb',(gltf)=>{
   });
   for(const [key,bone] of Object.entries(khalilBones))khalilRestRotations.set(key,bone.quaternion.clone());
   console.info('Khalil rig mapped:',Object.keys(khalilBones));
-  // Attach the existing weapon to a hand bone when the scan exposes one.
+  // Cool Man's GLB names its Mixamo wrist bone "mixamorig:RightHand_77".
+  // Match the RIGHT hand explicitly; a generic /hand/ fallback selected LeftHand.
   let handBone=null;
   avatar.traverse(node=>{
-    if(node.isBone&&/right.?hand|hand.?r|r.?hand|mixamorigright hand/i.test(node.name))handBone=node;
+    if(node.isBone&&/^mixamorig:RightHand_\\d+$/i.test(node.name))handBone=node;
   });
   if(!handBone){
-    avatar.traverse(node=>{if(!handBone&&node.isBone&&/hand/i.test(node.name))handBone=node;});
+    avatar.traverse(node=>{
+      if(node.isBone&&/right.*hand|hand.*right/i.test(node.name))handBone=node;
+    });
   }
   if(handBone){
     handBone.add(weaponRoot);
-    weaponRoot.position.set(0,0,0);
-    weaponRoot.rotation.set(0,0,0);
+    // Mount the weapon in front of the right palm, with its barrel pointing
+    // along the character's forward direction. These offsets are local to the hand.
+    weaponRoot.position.set(.035,-.015,.055);
+    weaponRoot.rotation.set(-Math.PI/2,0,Math.PI/2);
+    console.info('Weapon attached to Cool Man right hand:',handBone.name);
   }else{
     playerAvatar.add(weaponRoot);
     weaponRoot.position.set(.34,1.05,-.22);
+    console.warn('Cool Man right-hand bone not found; using chest-side weapon mount');
   }
   if(gltf.animations&&gltf.animations.length){
     playerMixer=new THREE.AnimationMixer(avatar);
@@ -1223,7 +1230,7 @@ function animate(){requestAnimationFrame(animate);const dt=Math.min(clock.getDel
   if(o.position.x===bx&&o.position.z===bz)v.speed=0;
   player.position.copy(o.position);player.position.y-=.48;player.rotation.y=o.rotation.y;player.visible=true;player.scale.set(.78,.68,.78);legs[0].rotation.x=1.05;legs[1].rotation.x=1.05;lowerLegs[0].rotation.x=-1.05;lowerLegs[1].rotation.x=-1.05;arms[0].rotation.x=1.05;arms[1].rotation.x=1.05;lowerArms[0].rotation.x=-.9;lowerArms[1].rotation.x=-.9;
  }
- else{player.visible=true;player.scale.set(1,1,1);const move=new THREE.Vector3((keys.KeyD?1:0)-(keys.KeyA?1:0),0,(keys.KeyS?1:0)-(keys.KeyW?1:0));playerMoving=move.lengthSq()>0;if(playerMoving){move.normalize().applyAxisAngle(new THREE.Vector3(0,1,0),camYaw);const velocity=keys.ShiftLeft?8.5:4.7;const step=move.clone().multiplyScalar(velocity*dt);moveWithCollision(player,step.x,step.z,.48);heading=Math.atan2(-move.x,-move.z);player.rotation.y=THREE.MathUtils.damp(player.rotation.y,heading,12,dt);}const isRunning=playerMoving&&keys.ShiftLeft;const gait=isRunning?13:8;walkPhase+=dt*gait*(playerMoving?1:0);idlePhase+=dt;const swing=playerMoving?Math.sin(walkPhase)*(isRunning?.86:.62):0;const airborne=player.position.y>.02;playPlayerAnimation(airborne?'jump':(isRunning?'run':(playerMoving?'walk':'idle')));animateKhalilSkeleton(dt,airborne?'jump':(isRunning?'run':(playerMoving?'walk':'idle')),walkPhase,idlePhase);const reloadDuration=weaponData[weaponIndex].reload*1000;const reloadProgress=reloading?THREE.MathUtils.clamp(1-(reloadEnds-performance.now())/reloadDuration,0,1):0;const reloadMotion=reloading?Math.sin(reloadProgress*Math.PI):0;const idleSway=Math.sin(idlePhase*1.7)*.025;const smoothJoint=(joint,value)=>{joint.rotation.x=THREE.MathUtils.damp(joint.rotation.x,value,15,dt);};smoothJoint(legs[0],airborne?-.42:swing);smoothJoint(legs[1],airborne?-.42:-swing);smoothJoint(lowerLegs[0],airborne?1.05:Math.max(0,-swing)*.85);smoothJoint(lowerLegs[1],airborne?1.05:Math.max(0,swing)*.85);smoothJoint(arms[0],airborne?-.95:(playerMoving?-swing*.82:idleSway)+reloadMotion*.62);smoothJoint(arms[1],airborne?-.95:.28+(playerMoving?swing*.14:idleSway*.5)-reloadMotion*.18);smoothJoint(lowerArms[0],airborne?-.25:-reloadMotion*1.05);smoothJoint(lowerArms[1],airborne?-.25:-.34+reloadMotion*.42);player.userData.jumpVelocity=(player.userData.jumpVelocity||0)-22*dt;player.position.y=Math.max(0,player.position.y+player.userData.jumpVelocity*dt);if(player.position.y===0){player.userData.jumpVelocity=0;player.userData.jumpForwardVelocity=0;}else if(player.userData.jumpForwardVelocity){const jumpStep=player.userData.jumpForwardVelocity*dt;moveWithCollision(player,-Math.sin(player.rotation.y)*jumpStep,-Math.cos(player.rotation.y)*jumpStep,.48);player.userData.jumpForwardVelocity*=Math.exp(-1.5*dt);}torso.rotation.z=playerMoving?Math.sin(walkPhase)*.025:Math.sin(idlePhase*1.7)*.008;torso.rotation.x=airborne?-.12:(isRunning?.1:0)+Math.sin(idlePhase*2.1)*.012;torso.position.y=1.42+Math.sin(idlePhase*2.1)*.018+(playerMoving?Math.abs(swing)*.018:0);headGroup.rotation.x=airborne?.08:Math.sin(idlePhase*2.1)*.008;headGroup.rotation.y=THREE.MathUtils.damp(headGroup.rotation.y,0,5,dt);}
+ else{player.visible=true;player.scale.set(1,1,1);const move=new THREE.Vector3((keys.KeyD?1:0)-(keys.KeyA?1:0),0,(keys.KeyS?1:0)-(keys.KeyW?1:0));playerMoving=move.lengthSq()>0;if(playerMoving){move.normalize().applyAxisAngle(new THREE.Vector3(0,1,0),camYaw);const velocity=keys.ShiftLeft?8.5:4.7;const step=move.clone().multiplyScalar(velocity*dt);moveWithCollision(player,step.x,step.z,.48);heading=Math.atan2(-move.x,-move.z);player.rotation.y=THREE.MathUtils.damp(player.rotation.y,heading,12,dt);}const isRunning=playerMoving&&keys.ShiftLeft;const gait=isRunning?13:8;walkPhase+=dt*gait*(playerMoving?1:0);idlePhase+=dt;const swing=playerMoving?Math.sin(walkPhase)*(isRunning?.86:.62):0;const airborne=player.position.y>.02;playPlayerAnimation(airborne?'jump':(isRunning?'run':(playerMoving?'walk':'idle')));if(!playerMixer)animateKhalilSkeleton(dt,airborne?'jump':(isRunning?'run':(playerMoving?'walk':'idle')),walkPhase,idlePhase);const reloadDuration=weaponData[weaponIndex].reload*1000;const reloadProgress=reloading?THREE.MathUtils.clamp(1-(reloadEnds-performance.now())/reloadDuration,0,1):0;const reloadMotion=reloading?Math.sin(reloadProgress*Math.PI):0;const idleSway=Math.sin(idlePhase*1.7)*.025;const smoothJoint=(joint,value)=>{joint.rotation.x=THREE.MathUtils.damp(joint.rotation.x,value,15,dt);};smoothJoint(legs[0],airborne?-.42:swing);smoothJoint(legs[1],airborne?-.42:-swing);smoothJoint(lowerLegs[0],airborne?1.05:Math.max(0,-swing)*.85);smoothJoint(lowerLegs[1],airborne?1.05:Math.max(0,swing)*.85);smoothJoint(arms[0],airborne?-.95:(playerMoving?-swing*.82:idleSway)+reloadMotion*.62);smoothJoint(arms[1],airborne?-.95:.28+(playerMoving?swing*.14:idleSway*.5)-reloadMotion*.18);smoothJoint(lowerArms[0],airborne?-.25:-reloadMotion*1.05);smoothJoint(lowerArms[1],airborne?-.25:-.34+reloadMotion*.42);player.userData.jumpVelocity=(player.userData.jumpVelocity||0)-22*dt;player.position.y=Math.max(0,player.position.y+player.userData.jumpVelocity*dt);if(player.position.y===0){player.userData.jumpVelocity=0;player.userData.jumpForwardVelocity=0;}else if(player.userData.jumpForwardVelocity){const jumpStep=player.userData.jumpForwardVelocity*dt;moveWithCollision(player,-Math.sin(player.rotation.y)*jumpStep,-Math.cos(player.rotation.y)*jumpStep,.48);player.userData.jumpForwardVelocity*=Math.exp(-1.5*dt);}torso.rotation.z=playerMoving?Math.sin(walkPhase)*.025:Math.sin(idlePhase*1.7)*.008;torso.rotation.x=airborne?-.12:(isRunning?.1:0)+Math.sin(idlePhase*2.1)*.012;torso.position.y=1.42+Math.sin(idlePhase*2.1)*.018+(playerMoving?Math.abs(swing)*.018:0);headGroup.rotation.x=airborne?.08:Math.sin(idlePhase*2.1)*.008;headGroup.rotation.y=THREE.MathUtils.damp(headGroup.rotation.y,0,5,dt);}
  // Resolve impacts with separation and momentum, so struck actors move instead of freezing.
  const actors=[];
  for(const t of trafficCars)actors.push({object:t.vehicle,radius:t.vehicle.userData.collisionRadius,mass:t.vehicle.userData.mass,kind:'traffic'});
