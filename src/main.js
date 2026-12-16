@@ -438,6 +438,10 @@ legacyPlayerVisual.visible=false;
 const playerAvatar=new THREE.Group();
 playerAvatar.name='KHALIL_AVATAR';
 player.add(playerAvatar);
+// Keep the selected weapon visible even while the character GLB is loading or if it fails.
+playerAvatar.add(weaponRoot);
+weaponRoot.position.set(.34,1.05,-.22);
+weaponRoot.rotation.set(0,0,0);
 let playerMixer=null;
 let playerActions={};
 let activePlayerAction=null;
@@ -496,6 +500,13 @@ characterLoader.load('/models/Khalil.glb',(gltf)=>{
     }
     if(!playerActions.idle)playerActions.idle=playerMixer.clipAction(gltf.animations[0]);
     playPlayerAnimation('idle');
+  }else{
+    // This GLB has no usable clips: fall back to the procedural avatar, whose limbs are animated in animate().
+    playerAvatar.visible=false;
+    legacyPlayerVisual.visible=true;
+    lowerArms[1].add(weaponRoot);
+    weaponRoot.position.set(0,-.12,-.02);
+    weaponRoot.rotation.set(0,0,0);
   }
   console.info('Khalil character loaded; animation clips:',gltf.animations.map(clip=>clip.name));
   notify('Khalil character ready');
