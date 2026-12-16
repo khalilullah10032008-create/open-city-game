@@ -452,13 +452,18 @@ const khalilBoneOffsets={};
 function playPlayerAnimation(state){
   playerAnimationState=state;
   if(!playerMixer)return;
-  const action=playerActions[state]||playerActions.idle;
-  if(!action)return;
-  // Cool Man has a walking clip but no separate run clip, so reuse it faster.
+  // Cool Man's supplied Pose clip is a static showcase pose, not a usable
+  // gameplay idle. Idle and jump are controlled from the rig's saved rest pose.
+  const action=(state==='walk'||state==='run')?playerActions.walk:null;
+  if(!action){
+    if(activePlayerAction){activePlayerAction.stop();activePlayerAction=null;}
+    return;
+  }
+  // Keep the original walking clip intact; run simply plays it faster.
   action.timeScale=state==='run'?1.45:1;
   if(action===activePlayerAction)return;
-  if(activePlayerAction)activePlayerAction.fadeOut(.18);
-  action.reset().fadeIn(.18).play();
+  if(activePlayerAction)activePlayerAction.fadeOut(.12);
+  action.reset().fadeIn(.12).play();
   activePlayerAction=action;
 }
 function animateKhalilSkeleton(dt,state,phase,idleTime){
@@ -540,7 +545,7 @@ characterLoader.load('/models/CoolMan.glb',(gltf)=>{
     if(node.isMesh){node.castShadow=true;node.receiveShadow=true;}
   });
   playerAvatar.add(avatar);
-  // This GLB is rigged but has no baked animation clips. Bind its actual
+  // Bind the imported GLB's actual
   // Mixamo skeleton and drive the bones procedurally for idle, walk, run and jump.
   // Cool Man uses colon-separated Mixamo names (for example
   // "mixamorig:RightHand_77"), unlike the older Khalil rig's underscore names.
@@ -567,7 +572,7 @@ characterLoader.load('/models/CoolMan.glb',(gltf)=>{
     else if(has('rightforearm')&&!khalilBones.rightForeArm)khalilBones.rightForeArm=node;
   });
   for(const [key,bone] of Object.entries(khalilBones))khalilRestRotations.set(key,bone.quaternion.clone());
-  console.info('Khalil rig mapped:',Object.keys(khalilBones));
+  console.info('Cool Man rig mapped:',Object.keys(khalilBones));
   // Attach the existing weapon to a hand bone when the scan exposes one.
   let handBone=null;
   avatar.traverse(node=>{
@@ -588,30 +593,27 @@ characterLoader.load('/models/CoolMan.glb',(gltf)=>{
     playerMixer=new THREE.AnimationMixer(avatar);
     for(const sourceClip of gltf.animations){
       const name=sourceClip.name.toLowerCase();
-      const state=/run|sprint/.test(name)?'run':/walk|move/.test(name)?'walk':/jump|air/.test(name)?'jump':/idle|stand|breath|pose/.test(name)?'idle':null;
-      if(!state||playerActions[state])continue;
-
-      // Preserve the original walking gait. Remove only the Hips translation
-      // channel from a cloned locomotion clip: this cancels in-place root drift
-      // while keeping every arm, leg, hand and body animation channel unchanged.
+      // Use only the real walk clip from this asset. Pose/salute/sit/cough are
+      // showcase gestures and must not be mistaken for gameplay locomotion.
+      if(!/walk|move/.test(name)||playerActions.walk)continue;
       const clip=sourceClip.clone();
-      if(state==='walk'||state==='run'){
-        clip.tracks=clip.tracks.filter(track=>{
-          const n=track.name.toLowerCase();
-          const path=n.split('.').pop();
-          const target=n.slice(0,n.lastIndexOf('.'));
-          const hipsTranslation=(path==='position'||path==='translation')&&/hips_?\d*/i.test(target);
-          return !hipsTranslation;
-        });
-      }
-      playerActions[state]=playerMixer.clipAction(clip);
+      // Preserve the original walk gait; remove only root translation so the
+      // character does not slide forward/backward inside the player controller.
+      clip.tracks=clip.tracks.filter(track=>{
+        const n=track.name.toLowerCase();
+        const path=n.split('.').pop();
+        const target=n.slice(0,n.lastIndexOf('.'));
+        const hipsTranslation=(path==='position'||path==='translation')&&/hips_?\d*/i.test(target);
+        return !hipsTranslation;
+      });
+      playerActions.walk=playerMixer.clipAction(clip);
     }
     // Do not use the model's generic "Pose" clip as an idle animation.
     // Custom idle/jump poses are driven procedurally below.
     if(!playerActions.run&&playerActions.walk)playerActions.run=playerActions.walk;
     playPlayerAnimation('idle');
   }
-  // Keep the imported Khalil model visible even if the GLB has no animation clips.
+  // Keep the imported Cool Man model visible even if the GLB has no animation clips.
   // Do not switch back to the old procedural player as a fallback.
   legacyPlayerVisual.visible=false;
   playerAvatar.visible=true;
@@ -1238,7 +1240,7 @@ function animate(){requestAnimationFrame(animate);const dt=Math.min(clock.getDel
   if(o.position.x===bx&&o.position.z===bz)v.speed=0;
   player.position.copy(o.position);player.position.y-=.48;player.rotation.y=o.rotation.y;player.visible=true;player.scale.set(.78,.68,.78);legs[0].rotation.x=1.05;legs[1].rotation.x=1.05;lowerLegs[0].rotation.x=-1.05;lowerLegs[1].rotation.x=-1.05;arms[0].rotation.x=1.05;arms[1].rotation.x=1.05;lowerArms[0].rotation.x=-.9;lowerArms[1].rotation.x=-.9;
  }
- else{player.visible=true;player.scale.set(1,1,1);const move=new THREE.Vector3((keys.KeyD?1:0)-(keys.KeyA?1:0),0,(keys.KeyS?1:0)-(keys.KeyW?1:0));playerMoving=move.lengthSq()>0;if(playerMoving){move.normalize().applyAxisAngle(new THREE.Vector3(0,1,0),camYaw);const velocity=keys.ShiftLeft?8.5:4.7;const step=move.clone().multiplyScalar(velocity*dt);moveWithCollision(player,step.x,step.z,.48);heading=Math.atan2(-move.x,-move.z);player.rotation.y=THREE.MathUtils.damp(player.rotation.y,heading,12,dt);}const isRunning=playerMoving&&keys.ShiftLeft;const gait=isRunning?13:8;walkPhase+=dt*gait*(playerMoving?1:0);idlePhase+=dt;const swing=playerMoving?Math.sin(walkPhase)*(isRunning?.86:.62):0;const airborne=player.position.y>.02;const locomotionState=airborne?'jump':(isRunning?'run':(playerMoving?'walk':'idle'));playPlayerAnimation(locomotionState);if(locomotionState!=='walk'&&locomotionState!=='run')animateKhalilSkeleton(dt,locomotionState,walkPhase,idlePhase);const reloadDuration=weaponData[weaponIndex].reload*1000;const reloadProgress=reloading?THREE.MathUtils.clamp(1-(reloadEnds-performance.now())/reloadDuration,0,1):0;const reloadMotion=reloading?Math.sin(reloadProgress*Math.PI):0;const idleSway=Math.sin(idlePhase*1.7)*.025;const smoothJoint=(joint,value)=>{joint.rotation.x=THREE.MathUtils.damp(joint.rotation.x,value,15,dt);};smoothJoint(legs[0],airborne?-.42:swing);smoothJoint(legs[1],airborne?-.42:-swing);smoothJoint(lowerLegs[0],airborne?1.05:Math.max(0,-swing)*.85);smoothJoint(lowerLegs[1],airborne?1.05:Math.max(0,swing)*.85);smoothJoint(arms[0],airborne?-.95:(playerMoving?-swing*.82:idleSway)+reloadMotion*.62);smoothJoint(arms[1],airborne?-.95:.28+(playerMoving?swing*.14:idleSway*.5)-reloadMotion*.18);smoothJoint(lowerArms[0],airborne?-.25:-reloadMotion*1.05);smoothJoint(lowerArms[1],airborne?-.25:-.34+reloadMotion*.42);player.userData.jumpVelocity=(player.userData.jumpVelocity||0)-22*dt;player.position.y=Math.max(0,player.position.y+player.userData.jumpVelocity*dt);if(player.position.y===0){player.userData.jumpVelocity=0;player.userData.jumpForwardVelocity=0;}else if(player.userData.jumpForwardVelocity){const jumpStep=player.userData.jumpForwardVelocity*dt;moveWithCollision(player,-Math.sin(player.rotation.y)*jumpStep,-Math.cos(player.rotation.y)*jumpStep,.48);player.userData.jumpForwardVelocity*=Math.exp(-1.5*dt);}torso.rotation.z=playerMoving?Math.sin(walkPhase)*.025:Math.sin(idlePhase*1.7)*.008;torso.rotation.x=airborne?-.12:(isRunning?.1:0)+Math.sin(idlePhase*2.1)*.012;torso.position.y=1.42+Math.sin(idlePhase*2.1)*.018+(playerMoving?Math.abs(swing)*.018:0);headGroup.rotation.x=airborne?.08:Math.sin(idlePhase*2.1)*.008;headGroup.rotation.y=THREE.MathUtils.damp(headGroup.rotation.y,0,5,dt);}
+ else{player.visible=true;player.scale.set(1,1,1);const move=new THREE.Vector3((keys.KeyD?1:0)-(keys.KeyA?1:0),0,(keys.KeyS?1:0)-(keys.KeyW?1:0));playerMoving=move.lengthSq()>0;if(playerMoving){move.normalize().applyAxisAngle(new THREE.Vector3(0,1,0),camYaw);const velocity=keys.ShiftLeft?8.5:4.7;const step=move.clone().multiplyScalar(velocity*dt);moveWithCollision(player,step.x,step.z,.48);heading=Math.atan2(-move.x,-move.z);player.rotation.y=THREE.MathUtils.damp(player.rotation.y,heading,12,dt);}const isRunning=playerMoving&&keys.ShiftLeft;const gait=isRunning?13:8;walkPhase+=dt*gait*(playerMoving?1:0);idlePhase+=dt;const swing=playerMoving?Math.sin(walkPhase)*(isRunning?.86:.62):0;const airborne=player.position.y>.02;const locomotionState=airborne?'jump':(isRunning?'run':(playerMoving?'walk':'idle'));playPlayerAnimation(locomotionState);animateKhalilSkeleton(dt,locomotionState,walkPhase,idlePhase);const reloadDuration=weaponData[weaponIndex].reload*1000;const reloadProgress=reloading?THREE.MathUtils.clamp(1-(reloadEnds-performance.now())/reloadDuration,0,1):0;const reloadMotion=reloading?Math.sin(reloadProgress*Math.PI):0;const idleSway=Math.sin(idlePhase*1.7)*.025;const smoothJoint=(joint,value)=>{joint.rotation.x=THREE.MathUtils.damp(joint.rotation.x,value,15,dt);};smoothJoint(legs[0],airborne?-.42:swing);smoothJoint(legs[1],airborne?-.42:-swing);smoothJoint(lowerLegs[0],airborne?1.05:Math.max(0,-swing)*.85);smoothJoint(lowerLegs[1],airborne?1.05:Math.max(0,swing)*.85);smoothJoint(arms[0],airborne?-.95:(playerMoving?-swing*.82:idleSway)+reloadMotion*.62);smoothJoint(arms[1],airborne?-.95:.28+(playerMoving?swing*.14:idleSway*.5)-reloadMotion*.18);smoothJoint(lowerArms[0],airborne?-.25:-reloadMotion*1.05);smoothJoint(lowerArms[1],airborne?-.25:-.34+reloadMotion*.42);player.userData.jumpVelocity=(player.userData.jumpVelocity||0)-22*dt;player.position.y=Math.max(0,player.position.y+player.userData.jumpVelocity*dt);if(player.position.y===0){player.userData.jumpVelocity=0;player.userData.jumpForwardVelocity=0;}else if(player.userData.jumpForwardVelocity){const jumpStep=player.userData.jumpForwardVelocity*dt;moveWithCollision(player,-Math.sin(player.rotation.y)*jumpStep,-Math.cos(player.rotation.y)*jumpStep,.48);player.userData.jumpForwardVelocity*=Math.exp(-1.5*dt);}torso.rotation.z=playerMoving?Math.sin(walkPhase)*.025:Math.sin(idlePhase*1.7)*.008;torso.rotation.x=airborne?-.12:(isRunning?.1:0)+Math.sin(idlePhase*2.1)*.012;torso.position.y=1.42+Math.sin(idlePhase*2.1)*.018+(playerMoving?Math.abs(swing)*.018:0);headGroup.rotation.x=airborne?.08:Math.sin(idlePhase*2.1)*.008;headGroup.rotation.y=THREE.MathUtils.damp(headGroup.rotation.y,0,5,dt);}
  // Resolve impacts with separation and momentum, so struck actors move instead of freezing.
  const actors=[];
  for(const t of trafficCars)actors.push({object:t.vehicle,radius:t.vehicle.userData.collisionRadius,mass:t.vehicle.userData.mass,kind:'traffic'});
