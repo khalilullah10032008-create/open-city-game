@@ -566,17 +566,32 @@ characterLoader.load('/models/CoolMan.glb',(gltf)=>{
   });
   for(const [key,bone] of Object.entries(khalilBones))khalilRestRotations.set(key,bone.quaternion.clone());
   console.info('Khalil rig mapped:',Object.keys(khalilBones));
-  // Cool Man's GLB names its Mixamo wrist bone "mixamorig:RightHand_77".
-  // Match the RIGHT hand explicitly; a generic /hand/ fallback selected LeftHand.
+  // Find the wrist bone only. The GLB may use either Mixamo naming style:
+  // mixamorig:RightHand_77 OR mixamorig_RightHand_077. Never attach to a
+  // finger bone (RightHandIndex/Thumb/etc), which makes the weapon float away.
   let handBone=null;
+  const wristCandidates=[];
   avatar.traverse(node=>{
-    if(node.isBone&&/^mixamorig:RightHand_[0-9]+$/i.test(node.name))handBone=node;
+    if(!node.isBone)return;
+    const boneName=(node.name||'').replace(/\s+/g,'');
+    if(/^mixamorig[:_]RightHand(?:_\d+)?$/i.test(boneName) ||
+       /^RightHand(?:_\d+)?$/i.test(boneName)){
+      wristCandidates.push(node);
+    }
   });
-  if(!handBone){
+  if(wristCandidates.length){
+    handBone=wristCandidates[0];
+  }else{
     avatar.traverse(node=>{
-      if(node.isBone&&/right.*hand|hand.*right/i.test(node.name))handBone=node;
+      if(!node.isBone)return;
+      const boneName=(node.name||'').toLowerCase();
+      if(/right.*hand|hand.*right/.test(boneName)&&
+         !/(thumb|index|middle|ring|pinky|little|end|tip)/.test(boneName)){
+        handBone=node;
+      }
     });
   }
+  console.info('Cool Man right wrist candidates:',wristCandidates.map(b=>b.name));
   if(handBone){
     // A dedicated socket sits at the right wrist. The weapon stays nested
     // under this socket while the hand and fingers animate.
@@ -588,7 +603,7 @@ characterLoader.load('/models/CoolMan.glb',(gltf)=>{
     weaponRoot.rotation.set(0,0,0);
     weaponRoot.scale.set(.72,.72,.72);
     weaponRoot.userData.attachedHand=handBone.name;
-    console.info('Right-hand weapon socket created:',handBone.name);
+    console.info('Right-hand weapon socket created on WRIST:',handBone.name);
   }else{
     playerAvatar.add(weaponSocket);
     weaponSocket.position.set(.34,1.05,-.22);
