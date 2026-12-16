@@ -561,7 +561,7 @@ characterLoader.load('/models/CoolMan.glb',(gltf)=>{
   // Match the RIGHT hand explicitly; a generic /hand/ fallback selected LeftHand.
   let handBone=null;
   avatar.traverse(node=>{
-    if(node.isBone&&/^mixamorig:RightHand_\\d+$/i.test(node.name))handBone=node;
+    if(node.isBone&&/^mixamorig:RightHand_[0-9]+$/i.test(node.name))handBone=node;
   });
   if(!handBone){
     avatar.traverse(node=>{
