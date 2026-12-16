@@ -445,15 +445,61 @@ weaponRoot.rotation.set(0,0,0);
 let playerMixer=null;
 let playerActions={};
 let activePlayerAction=null;
-let playerAnimationState='';
+let playerAnimationState='idle';
+const khalilBones={};
+const khalilRestRotations=new Map();
+const khalilBoneOffsets={};
 function playPlayerAnimation(state){
+  playerAnimationState=state;
   if(!playerMixer)return;
   const action=playerActions[state]||playerActions.idle;
   if(!action||action===activePlayerAction)return;
   if(activePlayerAction)activePlayerAction.fadeOut(.18);
   action.reset().fadeIn(.18).play();
   activePlayerAction=action;
-  playerAnimationState=state;
+}
+function animateKhalilSkeleton(dt,state,phase,idleTime){
+  if(!khalilBones.hips)return;
+  const moving=state==='walk'||state==='run';
+  const running=state==='run';
+  const airborne=state==='jump';
+  const speed=running?1.05:.72;
+  const swing=moving?Math.sin(phase)*speed:0;
+  const bounce=moving?Math.abs(Math.sin(phase*2))*(running?.075:.035):0;
+  const idle=Math.sin(idleTime*1.8)*.018;
+  const pose={
+    hips:[airborne?-.18:idle,0,0],
+    spine:[airborne?-.16:(running?.09:0)+idle*.3,0,moving?Math.sin(phase)*.035:idle*.25],
+    spine1:[airborne?-.08:0,0,0],
+    spine2:[0,0,0],
+    head:[airborne?.08:idle*.3,0,0],
+    leftArm:[airborne?-.85:-1.22-swing*.62,0,1.18],
+    rightArm:[airborne?-.85:-1.22+swing*.62,0,-1.18],
+    leftForeArm:[airborne?-.35:-.12-Math.max(0,-swing)*.32,0,0],
+    rightForeArm:[airborne?-.35:-.12-Math.max(0,swing)*.32,0,0],
+    leftUpLeg:[airborne?-.55:swing,0,0],
+    rightUpLeg:[airborne?-.55:-swing,0,0],
+    leftLeg:[airborne?1.0:Math.max(0,-swing)*.95,0,0],
+    rightLeg:[airborne?1.0:Math.max(0,swing)*.95,0,0],
+    leftFoot:[airborne?-.25:0,0,0],
+    rightFoot:[airborne?-.25:0,0,0]
+  };
+  const euler=new THREE.Euler();
+  const delta=new THREE.Quaternion();
+  for(const [key,angles] of Object.entries(pose)){
+    const bone=khalilBones[key],rest=khalilRestRotations.get(key);
+    if(!bone||!rest)continue;
+    euler.set(angles[0],angles[1],angles[2],'XYZ');
+    delta.setFromEuler(euler);
+    const target=rest.clone().multiply(delta);
+    bone.quaternion.slerp(target,1-Math.exp(14*dt));
+  }
+  // Add a small vertical body bounce while walking; the player root remains
+  // responsible for world movement, collision and jumping.
+  if(khalilBones.hips){
+    const restY=khalilBones.hips.position.y;
+    khalilBones.hips.position.y=restY+bounce;
+  }
 }
 const characterLoader=new GLTFLoader();
 characterLoader.load('/models/Khalil.glb',(gltf)=>{
@@ -475,6 +521,30 @@ characterLoader.load('/models/Khalil.glb',(gltf)=>{
     if(node.isMesh){node.castShadow=true;node.receiveShadow=true;}
   });
   playerAvatar.add(avatar);
+  // This GLB is rigged but has no baked animation clips. Bind its actual
+  // Mixamo skeleton and drive the bones procedurally for idle, walk, run and jump.
+  avatar.traverse(node=>{
+    if(!node.isBone)return;
+    const name=node.name||'';
+    const match=(pattern)=>pattern.test(name);
+    if(match(/mixamorig_Hips/i))khalilBones.hips=node;
+    else if(match(/mixamorig_Spine2_/i))khalilBones.spine2=node;
+    else if(match(/mixamorig_Spine1_/i))khalilBones.spine1=node;
+    else if(match(/mixamorig_Spine_/i))khalilBones.spine=node;
+    else if(match(/mixamorig_Head_/i)&&!match(/HeadTop|Head_06_/i))khalilBones.head=node;
+    else if(match(/mixamorig_LeftUpLeg_/i))khalilBones.leftUpLeg=node;
+    else if(match(/mixamorig_RightUpLeg_/i))khalilBones.rightUpLeg=node;
+    else if(match(/mixamorig_LeftLeg_/i))khalilBones.leftLeg=node;
+    else if(match(/mixamorig_RightLeg_/i))khalilBones.rightLeg=node;
+    else if(match(/mixamorig_LeftFoot_/i))khalilBones.leftFoot=node;
+    else if(match(/mixamorig_RightFoot_/i))khalilBones.rightFoot=node;
+    else if(match(/mixamorig_LeftArm_/i)&&!match(/ForeArm/))khalilBones.leftArm=node;
+    else if(match(/mixamorig_RightArm_/i)&&!match(/ForeArm/))khalilBones.rightArm=node;
+    else if(match(/mixamorig_LeftForeArm_/i))khalilBones.leftForeArm=node;
+    else if(match(/mixamorig_RightForeArm_/i))khalilBones.rightForeArm=node;
+  });
+  for(const [key,bone] of Object.entries(khalilBones))khalilRestRotations.set(key,bone.quaternion.clone());
+  console.info('Khalil rig mapped:',Object.keys(khalilBones));
   // Attach the existing weapon to a hand bone when the scan exposes one.
   let handBone=null;
   avatar.traverse(node=>{
@@ -1128,7 +1198,7 @@ function animate(){requestAnimationFrame(animate);const dt=Math.min(clock.getDel
   if(o.position.x===bx&&o.position.z===bz)v.speed=0;
   player.position.copy(o.position);player.position.y-=.48;player.rotation.y=o.rotation.y;player.visible=true;player.scale.set(.78,.68,.78);legs[0].rotation.x=1.05;legs[1].rotation.x=1.05;lowerLegs[0].rotation.x=-1.05;lowerLegs[1].rotation.x=-1.05;arms[0].rotation.x=1.05;arms[1].rotation.x=1.05;lowerArms[0].rotation.x=-.9;lowerArms[1].rotation.x=-.9;
  }
- else{player.visible=true;player.scale.set(1,1,1);const move=new THREE.Vector3((keys.KeyD?1:0)-(keys.KeyA?1:0),0,(keys.KeyS?1:0)-(keys.KeyW?1:0));playerMoving=move.lengthSq()>0;if(playerMoving){move.normalize().applyAxisAngle(new THREE.Vector3(0,1,0),camYaw);const velocity=keys.ShiftLeft?8.5:4.7;const step=move.clone().multiplyScalar(velocity*dt);moveWithCollision(player,step.x,step.z,.48);heading=Math.atan2(-move.x,-move.z);player.rotation.y=THREE.MathUtils.damp(player.rotation.y,heading,12,dt);}const isRunning=playerMoving&&keys.ShiftLeft;const gait=isRunning?13:8;walkPhase+=dt*gait*(playerMoving?1:0);idlePhase+=dt;const swing=playerMoving?Math.sin(walkPhase)*(isRunning?.86:.62):0;const airborne=player.position.y>.02;playPlayerAnimation(airborne?'jump':(isRunning?'run':(playerMoving?'walk':'idle')));const reloadDuration=weaponData[weaponIndex].reload*1000;const reloadProgress=reloading?THREE.MathUtils.clamp(1-(reloadEnds-performance.now())/reloadDuration,0,1):0;const reloadMotion=reloading?Math.sin(reloadProgress*Math.PI):0;const idleSway=Math.sin(idlePhase*1.7)*.025;const smoothJoint=(joint,value)=>{joint.rotation.x=THREE.MathUtils.damp(joint.rotation.x,value,15,dt);};smoothJoint(legs[0],airborne?-.42:swing);smoothJoint(legs[1],airborne?-.42:-swing);smoothJoint(lowerLegs[0],airborne?1.05:Math.max(0,-swing)*.85);smoothJoint(lowerLegs[1],airborne?1.05:Math.max(0,swing)*.85);smoothJoint(arms[0],airborne?-.95:(playerMoving?-swing*.82:idleSway)+reloadMotion*.62);smoothJoint(arms[1],airborne?-.95:.28+(playerMoving?swing*.14:idleSway*.5)-reloadMotion*.18);smoothJoint(lowerArms[0],airborne?-.25:-reloadMotion*1.05);smoothJoint(lowerArms[1],airborne?-.25:-.34+reloadMotion*.42);player.userData.jumpVelocity=(player.userData.jumpVelocity||0)-22*dt;player.position.y=Math.max(0,player.position.y+player.userData.jumpVelocity*dt);if(player.position.y===0){player.userData.jumpVelocity=0;player.userData.jumpForwardVelocity=0;}else if(player.userData.jumpForwardVelocity){const jumpStep=player.userData.jumpForwardVelocity*dt;moveWithCollision(player,-Math.sin(player.rotation.y)*jumpStep,-Math.cos(player.rotation.y)*jumpStep,.48);player.userData.jumpForwardVelocity*=Math.exp(-1.5*dt);}torso.rotation.z=playerMoving?Math.sin(walkPhase)*.025:Math.sin(idlePhase*1.7)*.008;torso.rotation.x=airborne?-.12:(isRunning?.1:0)+Math.sin(idlePhase*2.1)*.012;torso.position.y=1.42+Math.sin(idlePhase*2.1)*.018+(playerMoving?Math.abs(swing)*.018:0);headGroup.rotation.x=airborne?.08:Math.sin(idlePhase*2.1)*.008;headGroup.rotation.y=THREE.MathUtils.damp(headGroup.rotation.y,0,5,dt);}
+ else{player.visible=true;player.scale.set(1,1,1);const move=new THREE.Vector3((keys.KeyD?1:0)-(keys.KeyA?1:0),0,(keys.KeyS?1:0)-(keys.KeyW?1:0));playerMoving=move.lengthSq()>0;if(playerMoving){move.normalize().applyAxisAngle(new THREE.Vector3(0,1,0),camYaw);const velocity=keys.ShiftLeft?8.5:4.7;const step=move.clone().multiplyScalar(velocity*dt);moveWithCollision(player,step.x,step.z,.48);heading=Math.atan2(-move.x,-move.z);player.rotation.y=THREE.MathUtils.damp(player.rotation.y,heading,12,dt);}const isRunning=playerMoving&&keys.ShiftLeft;const gait=isRunning?13:8;walkPhase+=dt*gait*(playerMoving?1:0);idlePhase+=dt;const swing=playerMoving?Math.sin(walkPhase)*(isRunning?.86:.62):0;const airborne=player.position.y>.02;playPlayerAnimation(airborne?'jump':(isRunning?'run':(playerMoving?'walk':'idle')));animateKhalilSkeleton(dt,airborne?'jump':(isRunning?'run':(playerMoving?'walk':'idle')),walkPhase,idlePhase);const reloadDuration=weaponData[weaponIndex].reload*1000;const reloadProgress=reloading?THREE.MathUtils.clamp(1-(reloadEnds-performance.now())/reloadDuration,0,1):0;const reloadMotion=reloading?Math.sin(reloadProgress*Math.PI):0;const idleSway=Math.sin(idlePhase*1.7)*.025;const smoothJoint=(joint,value)=>{joint.rotation.x=THREE.MathUtils.damp(joint.rotation.x,value,15,dt);};smoothJoint(legs[0],airborne?-.42:swing);smoothJoint(legs[1],airborne?-.42:-swing);smoothJoint(lowerLegs[0],airborne?1.05:Math.max(0,-swing)*.85);smoothJoint(lowerLegs[1],airborne?1.05:Math.max(0,swing)*.85);smoothJoint(arms[0],airborne?-.95:(playerMoving?-swing*.82:idleSway)+reloadMotion*.62);smoothJoint(arms[1],airborne?-.95:.28+(playerMoving?swing*.14:idleSway*.5)-reloadMotion*.18);smoothJoint(lowerArms[0],airborne?-.25:-reloadMotion*1.05);smoothJoint(lowerArms[1],airborne?-.25:-.34+reloadMotion*.42);player.userData.jumpVelocity=(player.userData.jumpVelocity||0)-22*dt;player.position.y=Math.max(0,player.position.y+player.userData.jumpVelocity*dt);if(player.position.y===0){player.userData.jumpVelocity=0;player.userData.jumpForwardVelocity=0;}else if(player.userData.jumpForwardVelocity){const jumpStep=player.userData.jumpForwardVelocity*dt;moveWithCollision(player,-Math.sin(player.rotation.y)*jumpStep,-Math.cos(player.rotation.y)*jumpStep,.48);player.userData.jumpForwardVelocity*=Math.exp(-1.5*dt);}torso.rotation.z=playerMoving?Math.sin(walkPhase)*.025:Math.sin(idlePhase*1.7)*.008;torso.rotation.x=airborne?-.12:(isRunning?.1:0)+Math.sin(idlePhase*2.1)*.012;torso.position.y=1.42+Math.sin(idlePhase*2.1)*.018+(playerMoving?Math.abs(swing)*.018:0);headGroup.rotation.x=airborne?.08:Math.sin(idlePhase*2.1)*.008;headGroup.rotation.y=THREE.MathUtils.damp(headGroup.rotation.y,0,5,dt);}
  // Resolve impacts with separation and momentum, so struck actors move instead of freezing.
  const actors=[];
  for(const t of trafficCars)actors.push({object:t.vehicle,radius:t.vehicle.userData.collisionRadius,mass:t.vehicle.userData.mass,kind:'traffic'});
