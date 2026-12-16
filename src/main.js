@@ -931,9 +931,12 @@ assetLoader.load('/models/v12-goblin-compatible.glb',(gltf)=>{
  for(const corner of ['BL','BR','FL','FR']){
   const parts=wheelParts[corner];
   if(!parts.length)continue;
-  const worldCenter=new THREE.Vector3();
-  for(const part of parts)worldCenter.add(part.getWorldPosition(new THREE.Vector3()));
-  worldCenter.multiplyScalar(1/parts.length);
+  // Use the combined geometry bounds, not the mesh origins: exported
+  // GLB wheel submeshes can have offset origins, which makes steering orbit
+  // around the wrong point and causes the tyre to swing in/out of the fender.
+  const wheelBounds=new THREE.Box3();
+  for(const part of parts)wheelBounds.union(new THREE.Box3().setFromObject(part));
+  const worldCenter=wheelBounds.getCenter(new THREE.Vector3());
   const pivot=new THREE.Group();
   pivot.name='V12_WHEEL_PIVOT_'+corner;
   model.add(pivot);
