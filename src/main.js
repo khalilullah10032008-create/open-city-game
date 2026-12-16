@@ -465,7 +465,6 @@ function animateKhalilSkeleton(dt,state,phase,idleTime){
   const airborne=state==='jump';
   const speed=running?1.05:.72;
   const swing=moving?Math.sin(phase)*speed:0;
-  const bounce=moving?Math.abs(Math.sin(phase*2))*(running?.075:.035):0;
   const idle=Math.sin(idleTime*1.8)*.018;
   const pose={
     hips:[airborne?-.18:idle,0,0],
@@ -493,12 +492,6 @@ function animateKhalilSkeleton(dt,state,phase,idleTime){
     delta.setFromEuler(euler);
     const target=rest.clone().multiply(delta);
     bone.quaternion.slerp(target,1-Math.exp(14*dt));
-  }
-  // Add a small vertical body bounce while walking; the player root remains
-  // responsible for world movement, collision and jumping.
-  if(khalilBones.hips){
-    const restY=khalilBones.hips.position.y;
-    khalilBones.hips.position.y=restY+bounce;
   }
 }
 const characterLoader=new GLTFLoader();
