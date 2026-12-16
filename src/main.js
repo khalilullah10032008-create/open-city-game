@@ -477,10 +477,12 @@ function animateKhalilSkeleton(dt,state,phase,idleTime){
     spine1:[airborne?-.08:0,0,0],
     spine2:[0,0,0],
     head:[airborne?.08:idle*.3,0,0],
-    leftArm:[0,0,airborne?1.65:1.42-swing*.28],
-    rightArm:[0,0,airborne?-1.65:-1.42+swing*.28+recoil],
-    leftForeArm:[0,0,airborne?-.18:-.08-Math.max(0,-swing)*.18],
-    rightForeArm:[0,0,airborne?.18:.08+Math.max(0,swing)*.18+recoil*.55],
+    // Keep both arms in their imported natural rest pose while idle.
+    // Raise them only for a jump; apply a small right-arm recoil after a shot.
+    leftArm:[0,0,airborne?1.05:(moving?-.18-swing*.18:0)],
+    rightArm:[0,0,airborne?-1.05:(moving?.18+swing*.18:recoil)],
+    leftForeArm:[0,0,airborne?-.28:(moving?-.05-Math.max(0,-swing)*.12:0)],
+    rightForeArm:[0,0,airborne?.28:(moving?.05+Math.max(0,swing)*.12:recoil*.55)],
     leftUpLeg:[airborne?-.55:swing,0,0],
     rightUpLeg:[airborne?-.55:-swing,0,0],
     leftLeg:[airborne?1.0:Math.max(0,-swing)*.95,0,0],
