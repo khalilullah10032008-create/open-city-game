@@ -523,9 +523,8 @@ const characterLoader=new GLTFLoader();
 characterLoader.load('/models/CoolMan.glb',(gltf)=>{
   const avatar=gltf.scene;
   avatar.name='CoolMan';
-  // Cool Man's source model faces opposite the game's forward (-Z) direction.
-  // Rotate only the visual model; keep the player movement/collision root unchanged.
-  avatar.rotation.y=Math.PI;
+  // Keep Cool Man's original orientation from the first integration.
+  avatar.rotation.y=0;
   avatar.updateMatrixWorld(true);
   // Fit the scanned character to the existing player height and ground level.
   const bounds=new THREE.Box3().setFromObject(avatar);
@@ -566,75 +565,36 @@ characterLoader.load('/models/CoolMan.glb',(gltf)=>{
   });
   for(const [key,bone] of Object.entries(khalilBones))khalilRestRotations.set(key,bone.quaternion.clone());
   console.info('Khalil rig mapped:',Object.keys(khalilBones));
-  // Find the wrist bone only. The GLB may use either Mixamo naming style:
-  // mixamorig:RightHand_77 OR mixamorig_RightHand_077. Never attach to a
-  // finger bone (RightHandIndex/Thumb/etc), which makes the weapon float away.
+  // Restore the first Cool Man weapon attachment: parent the weapon directly
+  // to the actual right wrist bone, with the original zero local offset/rotation.
   let handBone=null;
-  const wristCandidates=[];
   avatar.traverse(node=>{
     if(!node.isBone)return;
     const boneName=(node.name||'').replace(/\s+/g,'');
     if(/^mixamorig[:_]RightHand(?:_\d+)?$/i.test(boneName) ||
        /^RightHand(?:_\d+)?$/i.test(boneName)){
-      wristCandidates.push(node);
+      handBone=node;
     }
   });
-  if(wristCandidates.length){
-    handBone=wristCandidates[0];
-  }else{
-    avatar.traverse(node=>{
-      if(!node.isBone)return;
-      const boneName=(node.name||'').toLowerCase();
-      if(/right.*hand|hand.*right/.test(boneName)&&
-         !/(thumb|index|middle|ring|pinky|little|end|tip)/.test(boneName)){
-        handBone=node;
-      }
-    });
-  }
-  console.info('Cool Man right wrist candidates:',wristCandidates.map(b=>b.name));
   if(handBone){
-    // A dedicated socket sits at the right wrist. The weapon stays nested
-    // under this socket while the hand and fingers animate.
-    handBone.add(weaponSocket);
-    weaponSocket.position.set(0,0,0);
-    weaponSocket.rotation.set(0,0,0);
-    weaponSocket.scale.set(1,1,1);
-    // Align the grip centre with the wrist socket, not the centre of the gun body.
-    weaponRoot.position.set(0,.19,-.11);
-    weaponRoot.rotation.set(0,0,0);
-    weaponRoot.scale.set(.72,.72,.72);
-    weaponRoot.userData.attachedHand=handBone.name;
-    console.info('Right-hand weapon socket created on WRIST:',handBone.name);
-  }else{
-    playerAvatar.add(weaponSocket);
-    weaponSocket.position.set(.34,1.05,-.22);
+    weaponSocket.removeFromParent();
+    handBone.add(weaponRoot);
     weaponRoot.position.set(0,0,0);
-    console.warn('Cool Man right-hand bone not found; using fallback weapon socket');
+    weaponRoot.rotation.set(0,0,0);
+    weaponRoot.scale.set(1,1,1);
+    console.info('Cool Man weapon attached directly to right hand:',handBone.name);
+  }else{
+    playerAvatar.add(weaponRoot);
+    weaponRoot.position.set(.34,1.05,-.22);
+    weaponRoot.rotation.set(0,0,0);
+    console.warn('Cool Man right-hand bone not found; using original fallback weapon mount');
   }
   if(gltf.animations&&gltf.animations.length){
     playerMixer=new THREE.AnimationMixer(avatar);
     for(const clip of gltf.animations){
       const name=clip.name.toLowerCase();
       const state=/run|sprint/.test(name)?'run':/walk|move/.test(name)?'walk':/jump|air/.test(name)?'jump':/idle|stand|breath|pose/.test(name)?'idle':null;
-      if(state&&!playerActions[state]){
-        // Keep locomotion in-place: the source walking clip contains root/hips
-        // translation, which otherwise moves the avatar away from the game player
-        // and makes the follow camera appear to lose the character.
-        const safeClip=clip.clone();
-        if(state==='walk'){
-          // Preserve the original full-body walking animation, including both
-          // arm swings. Remove only root/hips translation so the game controller
-          // remains responsible for moving the character through the world.
-          safeClip.tracks=safeClip.tracks.filter(track=>{
-            const trackName=track.name.toLowerCase();
-            const boneName=trackName.split('.')[0];
-            const movesRoot=/(hips|root|armature)/i.test(boneName);
-            const isTranslation=/\.(position|translation)$/i.test(trackName);
-            return !(movesRoot&&isTranslation);
-          });
-        }
-        playerActions[state]=playerMixer.clipAction(safeClip);
-      }
+      if(state&&!playerActions[state])playerActions[state]=playerMixer.clipAction(clip);
     }
     if(!playerActions.idle)playerActions.idle=playerMixer.clipAction(gltf.animations[0]);
     if(!playerActions.run&&playerActions.walk)playerActions.run=playerActions.walk;
