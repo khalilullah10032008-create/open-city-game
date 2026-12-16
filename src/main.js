@@ -426,6 +426,80 @@ for(const side of [-1,1]){
 player.position.set(0,0,8);player.rotation.y=Math.PI;
 // Simple fictional weapon props attached to the player's right hand.
 const weaponRoot=new THREE.Group();weaponRoot.position.set(0,-.12,-.02);lowerArms[1].add(weaponRoot);
+
+// Keep the existing procedural character as a hidden fallback, while the
+// existing player transform continues to drive movement, collisions and camera.
+const legacyPlayerVisual=new THREE.Group();
+legacyPlayerVisual.name='LEGACY_PROCEDURAL_PLAYER';
+weaponRoot.removeFromParent();
+for(const child of [...player.children])legacyPlayerVisual.add(child);
+player.add(legacyPlayerVisual);
+legacyPlayerVisual.visible=false;
+const playerAvatar=new THREE.Group();
+playerAvatar.name='KHALIL_AVATAR';
+player.add(playerAvatar);
+let playerMixer=null;
+let playerActions={};
+let activePlayerAction=null;
+let playerAnimationState='';
+function playPlayerAnimation(state){
+  if(!playerMixer)return;
+  const action=playerActions[state]||playerActions.idle;
+  if(!action||action===activePlayerAction)return;
+  if(activePlayerAction)activePlayerAction.fadeOut(.18);
+  action.reset().fadeIn(.18).play();
+  activePlayerAction=action;
+  playerAnimationState=state;
+}
+const characterLoader=new GLTFLoader();
+characterLoader.load('/models/Khalil.glb',(gltf)=>{
+  const avatar=gltf.scene;
+  avatar.name='Khalil';
+  avatar.updateMatrixWorld(true);
+  // Fit the scanned character to the existing player height and ground level.
+  const bounds=new THREE.Box3().setFromObject(avatar);
+  const size=bounds.getSize(new THREE.Vector3());
+  if(size.y>0){
+    const scale=2.85/size.y;
+    avatar.scale.setScalar(scale);
+    avatar.updateMatrixWorld(true);
+    const fitted=new THREE.Box3().setFromObject(avatar);
+    const center=fitted.getCenter(new THREE.Vector3());
+    avatar.position.set(-center.x,-fitted.min.y,-center.z);
+  }
+  avatar.traverse(node=>{
+    if(node.isMesh){node.castShadow=true;node.receiveShadow=true;}
+  });
+  playerAvatar.add(avatar);
+  // Attach the existing weapon to a hand bone when the scan exposes one.
+  let handBone=null;
+  avatar.traverse(node=>{
+    if(node.isBone&&/right.?hand|hand.?r|r.?hand|mixamorigright hand/i.test(node.name))handBone=node;
+  });
+  if(!handBone){
+    avatar.traverse(node=>{if(!handBone&&node.isBone&&/hand/i.test(node.name))handBone=node;});
+  }
+  if(handBone){
+    handBone.add(weaponRoot);
+    weaponRoot.position.set(0,0,0);
+    weaponRoot.rotation.set(0,0,0);
+  }else{
+    playerAvatar.add(weaponRoot);
+    weaponRoot.position.set(.34,1.05,-.22);
+  }
+  if(gltf.animations&&gltf.animations.length){
+    playerMixer=new THREE.AnimationMixer(avatar);
+    for(const clip of gltf.animations){
+      const name=clip.name.toLowerCase();
+      const state=/run|sprint/.test(name)?'run':/walk|move/.test(name)?'walk':/jump|air/.test(name)?'jump':/idle|stand|breath/.test(name)?'idle':null;
+      if(state&&!playerActions[state])playerActions[state]=playerMixer.clipAction(clip);
+    }
+    if(!playerActions.idle)playerActions.idle=playerMixer.clipAction(gltf.animations[0]);
+    playPlayerAnimation('idle');
+  }
+  console.info('Khalil character loaded; animation clips:',gltf.animations.map(clip=>clip.name));
+  notify('Khalil character ready');
+},undefined,error=>{console.error('Khalil character load failed',error);notify('Khalil model failed to load');});
 const weaponMetal=mat(0x252b30,.48),weaponGrip=mat(0x4a3025),weaponAccent=mat(0x777f82,.5);
 let weaponMeshes=[];
 function buildWeapon(kind){
@@ -986,6 +1060,7 @@ function placeCameraWithCollision(target,desired,dt){
   camera.position.copy(target).addScaledVector(cameraDirection,Math.min(cameraSafeDistance,desiredDistance,wantedDistance));
 }
 function animate(){requestAnimationFrame(animate);const dt=Math.min(clock.getDelta(),.04);
+ if(playerMixer)playerMixer.update(dt);
  // Complete weapon reloads and fade temporary shot tracers.
  if(reloading&&performance.now()>=reloadEnds){const w=weaponData[weaponIndex];w.ammo=w.capacity;reloading=false;updateWeaponHud();notify('Reload complete');}
  for(let i=shotEffects.length-1;i>=0;i--){const fx=shotEffects[i];fx.life-=dt;fx.object.material.opacity=Math.max(0,fx.life/.075);if(fx.life<=0){scene.remove(fx.object);fx.object.geometry.dispose();fx.object.material.dispose();shotEffects.splice(i,1);}}
@@ -1045,7 +1120,7 @@ function animate(){requestAnimationFrame(animate);const dt=Math.min(clock.getDel
   if(o.position.x===bx&&o.position.z===bz)v.speed=0;
   player.position.copy(o.position);player.position.y-=.48;player.rotation.y=o.rotation.y;player.visible=true;player.scale.set(.78,.68,.78);legs[0].rotation.x=1.05;legs[1].rotation.x=1.05;lowerLegs[0].rotation.x=-1.05;lowerLegs[1].rotation.x=-1.05;arms[0].rotation.x=1.05;arms[1].rotation.x=1.05;lowerArms[0].rotation.x=-.9;lowerArms[1].rotation.x=-.9;
  }
- else{player.visible=true;player.scale.set(1,1,1);const move=new THREE.Vector3((keys.KeyD?1:0)-(keys.KeyA?1:0),0,(keys.KeyS?1:0)-(keys.KeyW?1:0));playerMoving=move.lengthSq()>0;if(playerMoving){move.normalize().applyAxisAngle(new THREE.Vector3(0,1,0),camYaw);const velocity=keys.ShiftLeft?8.5:4.7;const step=move.clone().multiplyScalar(velocity*dt);moveWithCollision(player,step.x,step.z,.48);heading=Math.atan2(-move.x,-move.z);player.rotation.y=THREE.MathUtils.damp(player.rotation.y,heading,12,dt);}const isRunning=playerMoving&&keys.ShiftLeft;const gait=isRunning?13:8;walkPhase+=dt*gait*(playerMoving?1:0);idlePhase+=dt;const swing=playerMoving?Math.sin(walkPhase)*(isRunning?.86:.62):0;const airborne=player.position.y>.02;const reloadDuration=weaponData[weaponIndex].reload*1000;const reloadProgress=reloading?THREE.MathUtils.clamp(1-(reloadEnds-performance.now())/reloadDuration,0,1):0;const reloadMotion=reloading?Math.sin(reloadProgress*Math.PI):0;const idleSway=Math.sin(idlePhase*1.7)*.025;const smoothJoint=(joint,value)=>{joint.rotation.x=THREE.MathUtils.damp(joint.rotation.x,value,15,dt);};smoothJoint(legs[0],airborne?-.42:swing);smoothJoint(legs[1],airborne?-.42:-swing);smoothJoint(lowerLegs[0],airborne?1.05:Math.max(0,-swing)*.85);smoothJoint(lowerLegs[1],airborne?1.05:Math.max(0,swing)*.85);smoothJoint(arms[0],airborne?-.95:(playerMoving?-swing*.82:idleSway)+reloadMotion*.62);smoothJoint(arms[1],airborne?-.95:.28+(playerMoving?swing*.14:idleSway*.5)-reloadMotion*.18);smoothJoint(lowerArms[0],airborne?-.25:-reloadMotion*1.05);smoothJoint(lowerArms[1],airborne?-.25:-.34+reloadMotion*.42);player.userData.jumpVelocity=(player.userData.jumpVelocity||0)-22*dt;player.position.y=Math.max(0,player.position.y+player.userData.jumpVelocity*dt);if(player.position.y===0){player.userData.jumpVelocity=0;player.userData.jumpForwardVelocity=0;}else if(player.userData.jumpForwardVelocity){const jumpStep=player.userData.jumpForwardVelocity*dt;moveWithCollision(player,-Math.sin(player.rotation.y)*jumpStep,-Math.cos(player.rotation.y)*jumpStep,.48);player.userData.jumpForwardVelocity*=Math.exp(-1.5*dt);}torso.rotation.z=playerMoving?Math.sin(walkPhase)*.025:Math.sin(idlePhase*1.7)*.008;torso.rotation.x=airborne?-.12:(isRunning?.1:0)+Math.sin(idlePhase*2.1)*.012;torso.position.y=1.42+Math.sin(idlePhase*2.1)*.018+(playerMoving?Math.abs(swing)*.018:0);headGroup.rotation.x=airborne?.08:Math.sin(idlePhase*2.1)*.008;headGroup.rotation.y=THREE.MathUtils.damp(headGroup.rotation.y,0,5,dt);}
+ else{player.visible=true;player.scale.set(1,1,1);const move=new THREE.Vector3((keys.KeyD?1:0)-(keys.KeyA?1:0),0,(keys.KeyS?1:0)-(keys.KeyW?1:0));playerMoving=move.lengthSq()>0;if(playerMoving){move.normalize().applyAxisAngle(new THREE.Vector3(0,1,0),camYaw);const velocity=keys.ShiftLeft?8.5:4.7;const step=move.clone().multiplyScalar(velocity*dt);moveWithCollision(player,step.x,step.z,.48);heading=Math.atan2(-move.x,-move.z);player.rotation.y=THREE.MathUtils.damp(player.rotation.y,heading,12,dt);}const isRunning=playerMoving&&keys.ShiftLeft;const gait=isRunning?13:8;playPlayerAnimation(airborne?'jump':(isRunning?'run':(playerMoving?'walk':'idle')));walkPhase+=dt*gait*(playerMoving?1:0);idlePhase+=dt;const swing=playerMoving?Math.sin(walkPhase)*(isRunning?.86:.62):0;const airborne=player.position.y>.02;const reloadDuration=weaponData[weaponIndex].reload*1000;const reloadProgress=reloading?THREE.MathUtils.clamp(1-(reloadEnds-performance.now())/reloadDuration,0,1):0;const reloadMotion=reloading?Math.sin(reloadProgress*Math.PI):0;const idleSway=Math.sin(idlePhase*1.7)*.025;const smoothJoint=(joint,value)=>{joint.rotation.x=THREE.MathUtils.damp(joint.rotation.x,value,15,dt);};smoothJoint(legs[0],airborne?-.42:swing);smoothJoint(legs[1],airborne?-.42:-swing);smoothJoint(lowerLegs[0],airborne?1.05:Math.max(0,-swing)*.85);smoothJoint(lowerLegs[1],airborne?1.05:Math.max(0,swing)*.85);smoothJoint(arms[0],airborne?-.95:(playerMoving?-swing*.82:idleSway)+reloadMotion*.62);smoothJoint(arms[1],airborne?-.95:.28+(playerMoving?swing*.14:idleSway*.5)-reloadMotion*.18);smoothJoint(lowerArms[0],airborne?-.25:-reloadMotion*1.05);smoothJoint(lowerArms[1],airborne?-.25:-.34+reloadMotion*.42);player.userData.jumpVelocity=(player.userData.jumpVelocity||0)-22*dt;player.position.y=Math.max(0,player.position.y+player.userData.jumpVelocity*dt);if(player.position.y===0){player.userData.jumpVelocity=0;player.userData.jumpForwardVelocity=0;}else if(player.userData.jumpForwardVelocity){const jumpStep=player.userData.jumpForwardVelocity*dt;moveWithCollision(player,-Math.sin(player.rotation.y)*jumpStep,-Math.cos(player.rotation.y)*jumpStep,.48);player.userData.jumpForwardVelocity*=Math.exp(-1.5*dt);}torso.rotation.z=playerMoving?Math.sin(walkPhase)*.025:Math.sin(idlePhase*1.7)*.008;torso.rotation.x=airborne?-.12:(isRunning?.1:0)+Math.sin(idlePhase*2.1)*.012;torso.position.y=1.42+Math.sin(idlePhase*2.1)*.018+(playerMoving?Math.abs(swing)*.018:0);headGroup.rotation.x=airborne?.08:Math.sin(idlePhase*2.1)*.008;headGroup.rotation.y=THREE.MathUtils.damp(headGroup.rotation.y,0,5,dt);}
  // Resolve impacts with separation and momentum, so struck actors move instead of freezing.
  const actors=[];
  for(const t of trafficCars)actors.push({object:t.vehicle,radius:t.vehicle.userData.collisionRadius,mass:t.vehicle.userData.mass,kind:'traffic'});
