@@ -606,15 +606,15 @@ characterLoader.load('/models/CoolMan.glb',(gltf)=>{
         // and makes the follow camera appear to lose the character.
         const safeClip=clip.clone();
         if(state==='walk'){
+          // Preserve the original full-body walking animation, including both
+          // arm swings. Remove only root/hips translation so the game controller
+          // remains responsible for moving the character through the world.
           safeClip.tracks=safeClip.tracks.filter(track=>{
             const trackName=track.name.toLowerCase();
             const boneName=trackName.split('.')[0];
             const movesRoot=/(hips|root|armature)/i.test(boneName);
             const isTranslation=/\.(position|translation)$/i.test(trackName);
-            // Freeze the complete right shoulder-to-finger chain during locomotion.
-            // The legs continue their walk cycle; the hand remains at the socket.
-            const rightArmChain=/(rightshoulder|rightarm|rightforearm|righthand)/i.test(boneName);
-            return !(movesRoot&&isTranslation)&&!rightArmChain;
+            return !(movesRoot&&isTranslation);
           });
         }
         playerActions[state]=playerMixer.clipAction(safeClip);
