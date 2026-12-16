@@ -500,14 +500,11 @@ characterLoader.load('/models/Khalil.glb',(gltf)=>{
     }
     if(!playerActions.idle)playerActions.idle=playerMixer.clipAction(gltf.animations[0]);
     playPlayerAnimation('idle');
-  }else{
-    // This GLB has no usable clips: fall back to the procedural avatar, whose limbs are animated in animate().
-    playerAvatar.visible=false;
-    legacyPlayerVisual.visible=true;
-    lowerArms[1].add(weaponRoot);
-    weaponRoot.position.set(0,-.12,-.02);
-    weaponRoot.rotation.set(0,0,0);
   }
+  // Keep the imported Khalil model visible even if the GLB has no animation clips.
+  // Do not switch back to the old procedural player as a fallback.
+  legacyPlayerVisual.visible=false;
+  playerAvatar.visible=true;
   console.info('Khalil character loaded; animation clips:',gltf.animations.map(clip=>clip.name));
   notify('Khalil character ready');
 },undefined,error=>{console.error('Khalil character load failed',error);notify('Khalil model failed to load');});
