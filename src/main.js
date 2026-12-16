@@ -469,16 +469,18 @@ function animateKhalilSkeleton(dt,state,phase,idleTime){
   const speed=running?1.05:.72;
   const swing=moving?Math.sin(phase)*speed:0;
   const idle=Math.sin(idleTime*1.8)*.018;
+  const firing=(performance.now()-lastShot)<170;
+  const recoil=firing?-.22:0;
   const pose={
     hips:[airborne?-.18:idle,0,0],
-    spine:[airborne?-.16:(running?.09:0)+idle*.3,0,moving?Math.sin(phase)*.035:idle*.25],
+    spine:[airborne?-.16:(running?.09:0)+idle*.3+(firing?-.035:0),0,moving?Math.sin(phase)*.035:idle*.25],
     spine1:[airborne?-.08:0,0,0],
     spine2:[0,0,0],
     head:[airborne?.08:idle*.3,0,0],
     leftArm:[0,0,airborne?1.65:1.42-swing*.28],
-    rightArm:[0,0,airborne?-1.65:-1.42+swing*.28],
+    rightArm:[0,0,airborne?-1.65:-1.42+swing*.28+recoil],
     leftForeArm:[0,0,airborne?-.18:-.08-Math.max(0,-swing)*.18],
-    rightForeArm:[0,0,airborne?.18:.08+Math.max(0,swing)*.18],
+    rightForeArm:[0,0,airborne?.18:.08+Math.max(0,swing)*.18+recoil*.55],
     leftUpLeg:[airborne?-.55:swing,0,0],
     rightUpLeg:[airborne?-.55:-swing,0,0],
     leftLeg:[airborne?1.0:Math.max(0,-swing)*.95,0,0],
@@ -583,11 +585,23 @@ characterLoader.load('/models/CoolMan.glb',(gltf)=>{
       const state=/run|sprint/.test(name)?'run':/walk|move/.test(name)?'walk':/jump|air/.test(name)?'jump':/idle|stand|breath|pose/.test(name)?'idle':null;
       if(!state||playerActions[state])continue;
 
-      // Use Cool Man's imported animation clip exactly as authored.
-      // Do not strip or rewrite any walking tracks.
-      playerActions[state]=playerMixer.clipAction(sourceClip);
+      // Preserve the original walking gait. Remove only the Hips translation
+      // channel from a cloned locomotion clip: this cancels in-place root drift
+      // while keeping every arm, leg, hand and body animation channel unchanged.
+      const clip=sourceClip.clone();
+      if(state==='walk'||state==='run'){
+        clip.tracks=clip.tracks.filter(track=>{
+          const n=track.name.toLowerCase();
+          const path=n.split('.').pop();
+          const target=n.slice(0,n.lastIndexOf('.'));
+          const hipsTranslation=(path==='position'||path==='translation')&&/hips_?\d*/i.test(target);
+          return !hipsTranslation;
+        });
+      }
+      playerActions[state]=playerMixer.clipAction(clip);
     }
-    if(!playerActions.idle)playerActions.idle=playerMixer.clipAction(gltf.animations[0]);
+    // Do not use the model's generic "Pose" clip as an idle animation.
+    // Custom idle/jump poses are driven procedurally below.
     if(!playerActions.run&&playerActions.walk)playerActions.run=playerActions.walk;
     playPlayerAnimation('idle');
   }
