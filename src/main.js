@@ -425,13 +425,18 @@ for(const side of [-1,1]){
 
 player.position.set(0,0,8);player.rotation.y=Math.PI;
 // Simple fictional weapon props attached to the player's right hand.
-const weaponRoot=new THREE.Group();weaponRoot.position.set(0,-.12,-.02);lowerArms[1].add(weaponRoot);
+const weaponRoot=new THREE.Group();
+const weaponSocket=new THREE.Group();
+weaponSocket.name='RIGHT_HAND_WEAPON_SOCKET';
+weaponSocket.add(weaponRoot);
+weaponRoot.position.set(0,0,0);
+lowerArms[1].add(weaponSocket);
 
 // Keep the existing procedural character as a hidden fallback, while the
 // existing player transform continues to drive movement, collisions and camera.
 const legacyPlayerVisual=new THREE.Group();
 legacyPlayerVisual.name='LEGACY_PROCEDURAL_PLAYER';
-weaponRoot.removeFromParent();
+weaponSocket.removeFromParent();
 for(const child of [...player.children])legacyPlayerVisual.add(child);
 player.add(legacyPlayerVisual);
 legacyPlayerVisual.visible=false;
@@ -439,8 +444,9 @@ const playerAvatar=new THREE.Group();
 playerAvatar.name='KHALIL_AVATAR';
 player.add(playerAvatar);
 // Keep the selected weapon visible even while the character GLB is loading or if it fails.
-playerAvatar.add(weaponRoot);
-weaponRoot.position.set(.34,1.05,-.22);
+playerAvatar.add(weaponSocket);
+weaponSocket.position.set(.34,1.05,-.22);
+weaponRoot.position.set(0,0,0);
 weaponRoot.rotation.set(0,0,0);
 let playerMixer=null;
 let playerActions={};
@@ -572,25 +578,22 @@ characterLoader.load('/models/CoolMan.glb',(gltf)=>{
     });
   }
   if(handBone){
-    handBone.add(weaponRoot);
-    // Mount the weapon in front of the right palm, with its barrel pointing
-    // along the character's forward direction. These offsets are local to the hand.
-    // The hand bone already carries the wrist orientation. Keep the pistol
-    // aligned with the character's forward axis instead of rotating it down
-    // into the palm (which made it look like a brown block).
-    // Keep the pistol parented to the right-hand bone so it follows the wrist
-    // without detaching during the imported walking animation.
-    // Weapon meshes are built facing the character's local -Z direction.
-    // Keep the wrist's local rotation so the barrel stays aligned with the palm.
-    weaponRoot.position.set(0,-.035,-.055);
+    // A dedicated socket sits at the right wrist. The weapon stays nested
+    // under this socket while the hand and fingers animate.
+    handBone.add(weaponSocket);
+    weaponSocket.position.set(0,0,0);
+    weaponSocket.rotation.set(0,0,0);
+    weaponSocket.scale.set(1,1,1);
+    weaponRoot.position.set(.015,-.025,-.055);
     weaponRoot.rotation.set(0,0,0);
     weaponRoot.scale.set(.72,.72,.72);
     weaponRoot.userData.attachedHand=handBone.name;
-    console.info('Weapon locked to Cool Man right hand:',handBone.name);
+    console.info('Right-hand weapon socket created:',handBone.name);
   }else{
-    playerAvatar.add(weaponRoot);
-    weaponRoot.position.set(.34,1.05,-.22);
-    console.warn('Cool Man right-hand bone not found; using chest-side weapon mount');
+    playerAvatar.add(weaponSocket);
+    weaponSocket.position.set(.34,1.05,-.22);
+    weaponRoot.position.set(0,0,0);
+    console.warn('Cool Man right-hand bone not found; using fallback weapon socket');
   }
   if(gltf.animations&&gltf.animations.length){
     playerMixer=new THREE.AnimationMixer(avatar);
@@ -605,13 +608,13 @@ characterLoader.load('/models/CoolMan.glb',(gltf)=>{
         if(state==='walk'){
           safeClip.tracks=safeClip.tracks.filter(track=>{
             const trackName=track.name.toLowerCase();
-            const movesRoot=/(hips|root|armature)/i.test(trackName);
+            const boneName=trackName.split('.')[0];
+            const movesRoot=/(hips|root|armature)/i.test(boneName);
             const isTranslation=/\.(position|translation)$/i.test(trackName);
-            // Keep the weapon arm steady while the legs perform the walk cycle.
-            // The source walk swings the right arm behind the body, carrying the
-            // pistol away from the palm. Exclude the whole right arm/hand/finger chain.
-            const swingsWeaponArm=/right(shoulder|arm|forearm|hand)/i.test(trackName);
-            return !(movesRoot&&isTranslation)&&!swingsWeaponArm;
+            // Freeze the complete right shoulder-to-finger chain during locomotion.
+            // The legs continue their walk cycle; the hand remains at the socket.
+            const rightArmChain=/(rightshoulder|rightarm|rightforearm|righthand)/i.test(boneName);
+            return !(movesRoot&&isTranslation)&&!rightArmChain;
           });
         }
         playerActions[state]=playerMixer.clipAction(safeClip);
