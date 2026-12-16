@@ -531,10 +531,10 @@ characterLoader.load('/models/Khalil.glb',(gltf)=>{
     else if(match(/mixamorig_RightLeg_/i))khalilBones.rightLeg=node;
     else if(match(/mixamorig_LeftFoot_/i))khalilBones.leftFoot=node;
     else if(match(/mixamorig_RightFoot_/i))khalilBones.rightFoot=node;
-    else if(match(/mixamorig_LeftArm_/i)&&!match(/ForeArm/))khalilBones.leftArm=node;
-    else if(match(/mixamorig_RightArm_/i)&&!match(/ForeArm/))khalilBones.rightArm=node;
-    else if(match(/mixamorig_LeftForeArm_/i))khalilBones.leftForeArm=node;
-    else if(match(/mixamorig_RightForeArm_/i))khalilBones.rightForeArm=node;
+    else if(match(/^mixamorig_LeftArm_\d{3}$/i)&&!match(/ForeArm/))khalilBones.leftArm=node;
+    else if(match(/^mixamorig_RightArm_\d{3}$/i)&&!match(/ForeArm/))khalilBones.rightArm=node;
+    else if(match(/^mixamorig_LeftForeArm_\d{3}$/i))khalilBones.leftForeArm=node;
+    else if(match(/^mixamorig_RightForeArm_\d{3}$/i))khalilBones.rightForeArm=node;
   });
   for(const [key,bone] of Object.entries(khalilBones))khalilRestRotations.set(key,bone.quaternion.clone());
   console.info('Khalil rig mapped:',Object.keys(khalilBones));
