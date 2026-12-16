@@ -908,47 +908,15 @@ assetLoader.load('/models/v12-goblin-compatible.glb',(gltf)=>{
    const isMainBody=meshName==='car_body_car_body_0'&&materialName==='car_body';
    if(!isMainBody)return material;
    const paint=material.clone();
-   if(paint.map&&paint.map.image){
-    try{
-     const source=paint.map.image;
-     const width=source.naturalWidth||source.videoWidth||source.width;
-     const height=source.naturalHeight||source.videoHeight||source.height;
-     if(width&&height){
-      const canvas=document.createElement('canvas');
-      canvas.width=width;canvas.height=height;
-      const context=canvas.getContext('2d',{willReadFrequently:true});
-      context.drawImage(source,0,0,width,height);
-      const pixels=context.getImageData(0,0,width,height);
-      const data=pixels.data;
-      for(let i=0;i<data.length;i+=4){
-       const red=data[i],green=data[i+1],blue=data[i+2];
-       const max=Math.max(red,green,blue),min=Math.min(red,green,blue);
-       // Recolour neutral/greyscale paint pixels only; retain naturally
-       // coloured details and alpha. A gentle gamma lift prevents black
-       // source paint from remaining nearly black after tinting.
-       if(max-min<24&&max>8){
-        const luminance=.2126*red+.7152*green+.0722*blue;
-        const level=Math.min(255,255*Math.pow(luminance/255,.55));
-        data[i]=Math.round(level*.12);
-        data[i+1]=Math.round(level*.72);
-        data[i+2]=Math.round(level*.12);
-       }
-      }
-      context.putImageData(pixels,0,0);
-      paint.map=paint.map.clone();
-      paint.map.image=canvas;
-      paint.map.needsUpdate=true;
-     }else{
-      paint.map=null;
-     }
-    }catch(error){
-     console.warn('V12 body texture tint unavailable; using solid Forest Green:',error);
-     paint.map=null;
-    }
-   }
-   paint.color.set(0xffffff);
-   paint.roughness=.28;
-   paint.metalness=.22;
+   // The source diffuse texture is nearly black and overrides a material tint.
+   // Remove it on the exterior shell only, then apply the requested factory
+   // Forest Green. Separate glass, tyres, brakes, wheels and trim are untouched.
+   paint.map=null;
+   paint.color.set(0x228B22);
+   paint.emissive?.set(0x061806);
+   paint.emissiveIntensity=0.18;
+   paint.roughness=0.32;
+   paint.metalness=0.18;
    recoloredBodyMaterials++;
    return paint;
   });
