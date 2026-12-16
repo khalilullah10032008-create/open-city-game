@@ -578,10 +578,25 @@ characterLoader.load('/models/CoolMan.glb',(gltf)=>{
   }
   if(gltf.animations&&gltf.animations.length){
     playerMixer=new THREE.AnimationMixer(avatar);
-    for(const clip of gltf.animations){
-      const name=clip.name.toLowerCase();
+    for(const sourceClip of gltf.animations){
+      const name=sourceClip.name.toLowerCase();
       const state=/run|sprint/.test(name)?'run':/walk|move/.test(name)?'walk':/jump|air/.test(name)?'jump':/idle|stand|breath|pose/.test(name)?'idle':null;
-      if(state&&!playerActions[state])playerActions[state]=playerMixer.clipAction(clip);
+      if(!state||playerActions[state])continue;
+
+      // Keep the imported animation's original bone rotations and timing, but
+      // remove position keys on the root/hips. Those keys contain in-place
+      // root motion that makes the character slide forward/back inside the
+      // player controller while the controller is already moving him.
+      const clip=sourceClip.clone();
+      clip.tracks=clip.tracks.filter(track=>{
+        const trackName=track.name.toLowerCase();
+        const path=trackName.split('.').pop();
+        const target=trackName.slice(0,trackName.lastIndexOf('.'));
+        const isPosition=path==='position'||path==='translation';
+        const isRootOrHips=/(^|[^a-z])(hips|root|armature)([^a-z]|$)/i.test(target);
+        return !(isPosition&&isRootOrHips);
+      });
+      playerActions[state]=playerMixer.clipAction(clip);
     }
     if(!playerActions.idle)playerActions.idle=playerMixer.clipAction(gltf.animations[0]);
     if(!playerActions.run&&playerActions.walk)playerActions.run=playerActions.walk;
