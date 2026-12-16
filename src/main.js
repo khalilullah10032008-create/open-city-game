@@ -453,7 +453,10 @@ function playPlayerAnimation(state){
   playerAnimationState=state;
   if(!playerMixer)return;
   const action=playerActions[state]||playerActions.idle;
-  if(!action||action===activePlayerAction)return;
+  if(!action)return;
+  // Cool Man has a walking clip but no separate run clip, so reuse it faster.
+  action.timeScale=state==='run'?1.45:1;
+  if(action===activePlayerAction)return;
   if(activePlayerAction)activePlayerAction.fadeOut(.18);
   action.reset().fadeIn(.18).play();
   activePlayerAction=action;
@@ -511,9 +514,9 @@ function animateKhalilSkeleton(dt,state,phase,idleTime){
   }
 }
 const characterLoader=new GLTFLoader();
-characterLoader.load('/models/Khalil.glb',(gltf)=>{
+characterLoader.load('/models/CoolMan.glb',(gltf)=>{
   const avatar=gltf.scene;
-  avatar.name='Khalil';
+  avatar.name='CoolMan';
   avatar.updateMatrixWorld(true);
   // Fit the scanned character to the existing player height and ground level.
   const bounds=new THREE.Box3().setFromObject(avatar);
@@ -574,19 +577,20 @@ characterLoader.load('/models/Khalil.glb',(gltf)=>{
     playerMixer=new THREE.AnimationMixer(avatar);
     for(const clip of gltf.animations){
       const name=clip.name.toLowerCase();
-      const state=/run|sprint/.test(name)?'run':/walk|move/.test(name)?'walk':/jump|air/.test(name)?'jump':/idle|stand|breath/.test(name)?'idle':null;
+      const state=/run|sprint/.test(name)?'run':/walk|move/.test(name)?'walk':/jump|air/.test(name)?'jump':/idle|stand|breath|pose/.test(name)?'idle':null;
       if(state&&!playerActions[state])playerActions[state]=playerMixer.clipAction(clip);
     }
     if(!playerActions.idle)playerActions.idle=playerMixer.clipAction(gltf.animations[0]);
+    if(!playerActions.run&&playerActions.walk)playerActions.run=playerActions.walk;
     playPlayerAnimation('idle');
   }
   // Keep the imported Khalil model visible even if the GLB has no animation clips.
   // Do not switch back to the old procedural player as a fallback.
   legacyPlayerVisual.visible=false;
   playerAvatar.visible=true;
-  console.info('Khalil character loaded; animation clips:',gltf.animations.map(clip=>clip.name));
-  notify('Khalil character ready');
-},undefined,error=>{console.error('Khalil character load failed',error);notify('Khalil model failed to load');});
+  console.info('Cool Man character loaded; animation clips:',gltf.animations.map(clip=>clip.name));
+  notify('Cool Man character ready');
+},undefined,error=>{console.error('Cool Man character load failed',error);notify('Cool Man model failed to load');});
 const weaponMetal=mat(0x252b30,.48),weaponGrip=mat(0x4a3025),weaponAccent=mat(0x777f82,.5);
 let weaponMeshes=[];
 function buildWeapon(kind){
