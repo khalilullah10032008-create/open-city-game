@@ -467,31 +467,31 @@ function playPlayerAnimation(state){
   activePlayerAction=action;
 }
 function animateKhalilSkeleton(dt,state,phase,idleTime,upperBodyOnly=false){
-  if(!khalilBones.hips)return;
+  if(!Object.keys(khalilBones).length)return;
   const moving=state==='walk'||state==='run';
   const running=state==='run';
   const airborne=state==='jump';
   const speed=running?1.05:.72;
   const swing=moving?Math.sin(phase)*speed:0;
-  const idle=Math.sin(idleTime*1.8)*.018;
+  const idle=Math.sin(idleTime*1.8);
   const firing=(performance.now()-lastShot)<170;
   const recoil=firing?-.22:0;
   const pose={
-    hips:[airborne?-.18:idle,0,0],
-    spine:[airborne?-.16:(running?.09:0)+idle*.3+(firing?-.035:0),0,moving?Math.sin(phase)*.035:idle*.25],
-    spine1:[airborne?-.08:0,0,0],
+    hips:[airborne?-.24:idle*.035,0,0],
+    spine:[airborne?-.22:(running?.09:0)+idle*.035+(firing?-.10:0),0,moving?Math.sin(phase)*.035:idle*.018],
+    spine1:[airborne?-.12:idle*.018,0,0],
     spine2:[0,0,0],
-    head:[airborne?.08:idle*.3,0,0],
+    head:[airborne?.12:idle*.025,0,0],
     // Keep both arms in their imported natural rest pose while idle.
     // Raise them only for a jump; apply a small right-arm recoil after a shot.
-    leftArm:[0,0,airborne?1.05:(moving?-.18-swing*.18:0)],
-    rightArm:[0,0,airborne?-1.05:(moving?.18+swing*.18:recoil)],
-    leftForeArm:[0,0,airborne?-.28:(moving?-.05-Math.max(0,-swing)*.12:0)],
-    rightForeArm:[0,0,airborne?.28:(moving?.05+Math.max(0,swing)*.12:recoil*.55)],
-    leftUpLeg:[airborne?-.55:swing,0,0],
-    rightUpLeg:[airborne?-.55:-swing,0,0],
-    leftLeg:[airborne?1.0:Math.max(0,-swing)*.95,0,0],
-    rightLeg:[airborne?1.0:Math.max(0,swing)*.95,0,0],
+    leftArm:[0,0,airborne?1.35:(moving?-.18-swing*.18:idle*.025)],
+    rightArm:[0,0,airborne?-1.35:(moving?.18+swing*.18:recoil+idle*.025)],
+    leftForeArm:[0,0,airborne?-.42:(moving?-.05-Math.max(0,-swing)*.12:idle*.012)],
+    rightForeArm:[0,0,airborne?.42:(moving?.05+Math.max(0,swing)*.12:recoil*.8+idle*.012)],
+    leftUpLeg:[airborne?-.72:swing,0,0],
+    rightUpLeg:[airborne?-.72:-swing,0,0],
+    leftLeg:[airborne?1.15:Math.max(0,-swing)*.95,0,0],
+    rightLeg:[airborne?1.15:Math.max(0,swing)*.95,0,0],
     leftFoot:[airborne?-.25:0,0,0],
     rightFoot:[airborne?-.25:0,0,0]
   };
@@ -504,24 +504,11 @@ function animateKhalilSkeleton(dt,state,phase,idleTime,upperBodyOnly=false){
     if(!bone||!rest)continue;
     euler.set(angles[0],angles[1],angles[2],'XYZ');
     delta.setFromEuler(euler);
-    // Arms and legs on this scanned Mixamo rig use rotated local bone axes.
-    // Apply their swing in world space, then convert back to the parent's local space.
-    let target;
-    if(key==='leftArm'||key==='rightArm'||key==='leftForeArm'||key==='rightForeArm'||
-       key==='leftUpLeg'||key==='rightUpLeg'||key==='leftLeg'||key==='rightLeg'){
-      bone.parent?.updateWorldMatrix(true,false);
-      const parentWorld=new THREE.Quaternion();
-      if(bone.parent)bone.parent.getWorldQuaternion(parentWorld);
-      const restWorld=parentWorld.clone().multiply(rest);
-      const axis=(key==='leftArm'||key==='rightArm'||key==='leftForeArm'||key==='rightForeArm')
-        ?new THREE.Vector3(0,0,1):new THREE.Vector3(1,0,0);
-      const worldDelta=new THREE.Quaternion().setFromAxisAngle(axis,angles[0]||angles[2]||0);
-      const targetWorld=worldDelta.multiply(restWorld);
-      target=parentWorld.invert().multiply(targetWorld);
-    }else{
-      target=rest.clone().multiply(delta);
-    }
-    bone.quaternion.slerp(target,1-Math.exp(14*dt));
+    // Apply custom gameplay poses in each bone's own local space.
+    // The imported walk clip is left untouched; these poses run only at idle,
+    // in the air, or briefly during firing.
+    const target=rest.clone().multiply(delta);
+    bone.quaternion.slerp(target,1-Math.exp(18*dt));
   }
 }
 const characterLoader=new GLTFLoader();
