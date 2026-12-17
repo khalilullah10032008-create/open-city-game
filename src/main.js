@@ -71,7 +71,7 @@ ocean.rotation.x=-Math.PI/2;ocean.position.y=-1.35;ocean.receiveShadow=false;sce
     const edge=Math.max(0,Math.min(1,(1-r)/.16));
     let h=-1.4+Math.pow(edge,1.35)*2.1;
     // Keep the downtown footprint level for the existing streets and buildings.
-    if(Math.abs(x)<175&&Math.abs(z)<175)return 0;
+    if(Math.abs(x)<275&&Math.abs(z)<275)return 0;
     // Northern alpine ridge.
     const mountainZone=Math.max(0,Math.min(1,(-z-190)/230));
     const ridge=Math.max(0,1-Math.abs(x+35)/290);
