@@ -58,7 +58,35 @@ function makeFacadeMaterial(color, repeat=2.5){
 }
 const facade=(color)=>makeFacadeMaterial(color);
 const ground = new THREE.Mesh(new THREE.PlaneGeometry(500,500),mat(0x667568)); ground.rotation.x=-Math.PI/2; ground.position.y=-0.12; ground.receiveShadow=true; scene.add(ground);
-const roadMat=mat(0x292d30), sidewalkMat=mat(0xb5aa94), lineMat=mat(0xe8dfbb), glassMat=new THREE.MeshStandardMaterial({color:0x426477,metalness:.35,roughness:.3}), buildingMats=[0xc9b99e,0xb9a78c,0xd1c7b5,0x9b927f,0xd8cbb2,0xa9aaa2].map(c=>facade(c));
+function makeRoadSurfaceMaterial(baseColor=0x292d30){
+  const canvas=document.createElement('canvas');canvas.width=canvas.height=512;
+  const ctx=canvas.getContext('2d');ctx.fillStyle='#292d30';ctx.fillRect(0,0,512,512);
+  for(let i=0;i<18000;i++){
+    const v=Math.floor(35+Math.random()*35);
+    ctx.fillStyle='rgba('+v+','+v+','+v+','+(0.10+Math.random()*.22)+')';
+    const x=Math.random()*512,y=Math.random()*512,r=.35+Math.random()*1.25;ctx.fillRect(x,y,r,r);
+  }
+  for(let i=0;i<28;i++){
+    const x=Math.random()*512,y=Math.random()*512,r=8+Math.random()*34;
+    const g=ctx.createRadialGradient(x,y,1,x,y,r);g.addColorStop(0,'rgba(8,10,11,.16)');g.addColorStop(1,'rgba(8,10,11,0)');
+    ctx.fillStyle=g;ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fill();
+  }
+  const tex=new THREE.CanvasTexture(canvas);tex.colorSpace=THREE.SRGBColorSpace;tex.wrapS=tex.wrapT=THREE.RepeatWrapping;
+  tex.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());
+  return new THREE.MeshStandardMaterial({color:baseColor,map:tex,roughness:.96,metalness:0});
+}
+function makeConcreteMaterial(){
+  const canvas=document.createElement('canvas');canvas.width=canvas.height=256;
+  const ctx=canvas.getContext('2d');ctx.fillStyle='#aaa69c';ctx.fillRect(0,0,256,256);
+  for(let i=0;i<6000;i++){const v=90+Math.floor(Math.random()*90);ctx.fillStyle='rgba('+v+','+v+','+v+',.13)';ctx.fillRect(Math.random()*256,Math.random()*256,1+Math.random()*2,1+Math.random()*2);}
+  const tex=new THREE.CanvasTexture(canvas);tex.colorSpace=THREE.SRGBColorSpace;tex.wrapS=tex.wrapT=THREE.RepeatWrapping;
+  return new THREE.MeshStandardMaterial({color:0xb5aa94,map:tex,roughness:1});
+}
+function roadSurface(w,d,material,x,y,z,repeatX,repeatY){
+  const m=material.clone();m.map=material.map.clone();m.map.repeat.set(repeatX,repeatY);m.map.wrapS=m.map.wrapT=THREE.RepeatWrapping;
+  const mesh=new THREE.Mesh(new THREE.PlaneGeometry(w,d),m);mesh.rotation.x=-Math.PI/2;mesh.position.set(x,y,z);mesh.receiveShadow=true;scene.add(mesh);return mesh;
+}
+const roadMat=makeRoadSurfaceMaterial(),sidewalkMat=makeConcreteMaterial(), lineMat=mat(0xe8dfbb), glassMat=new THREE.MeshStandardMaterial({color:0x426477,metalness:.35,roughness:.3}), buildingMats=[0xc9b99e,0xb9a78c,0xd1c7b5,0x9b927f,0xd8cbb2,0xa9aaa2].map(c=>facade(c));
 const solidColliders=[];
 const cameraBlockers=[];
 function addCollider(x,z,halfX,halfZ){solidColliders.push({minX:x-halfX,maxX:x+halfX,minZ:z-halfZ,maxZ:z+halfZ});}
@@ -68,10 +96,13 @@ function box(w,h,d,material,x,y,z,shadow=true){const m=new THREE.Mesh(new THREE.
 // City blocks and broad intersecting roads
 for(let i=-4;i<=4;i++){
   const p=i*30;
-  const road1=box(12,.08,300,roadMat,p,.02,0,false);
-  const road2=box(300,.08,12,roadMat,0,.025,p,false);
-  box(1.2,.025,300,sidewalkMat,p-6.6,.04,0,false); box(1.2,.025,300,sidewalkMat,p+6.6,.04,0,false);
-  box(300,.025,1.2,sidewalkMat,0,.045,p-6.6,false); box(300,.025,1.2,sidewalkMat,0,.045,p+6.6,false);
+  // Continuous textured road planes replace the old raised road blocks.
+  roadSurface(12,300,roadMat,p,.025,0,2,50);
+  roadSurface(300,12,roadMat,0,.03,p,50,2);
+  roadSurface(1.2,300,sidewalkMat,p-6.6,.042,0,1,36);
+  roadSurface(1.2,300,sidewalkMat,p+6.6,.042,0,1,36);
+  roadSurface(300,1.2,sidewalkMat,0,.047,p-6.6,36,1);
+  roadSurface(300,1.2,sidewalkMat,0,.047,p+6.6,36,1);
   // Road markings are added below as instanced meshes to reduce draw calls.
 }
 // Draw all road dashes with only two GPU draw calls instead of hundreds.
@@ -94,12 +125,12 @@ for(let i=-4;i<=4;i++){
 // The existing local streets remain, while these wider roads create a
 // recognizable arterial junction and clear exits towards nearby cities.
 {
-  const arterial=mat(0x252a2d),paint=mat(0xe7dfc7),yellow=mat(0xd8b84f),concrete=mat(0xaaa394);
-  // Main Charsadda Road corridor (east-west) and Ring Road crossing (north-south).
-  box(500,.10,20,arterial,0,.035,0,false);
-  box(18,.10,500,arterial,0,.04,0,false);
-  // Wider paved junction apron at Charsadda Chowk.
-  box(42,.12,42,arterial,0,.045,0,false);
+  const arterial=roadMat,paint=mat(0xe7dfc7),yellow=mat(0xd8b84f),concrete=sidewalkMat;
+  // Main Charsadda Road and Ring Road use continuous textured asphalt planes.
+  roadSurface(500,20,arterial,0,.04,0,84,3.4);
+  roadSurface(18,500,arterial,0,.045,0,3,84);
+  // Wider textured junction apron at Charsadda Chowk.
+  roadSurface(42,42,arterial,0,.05,0,7,7);
   // Main road lane dividers and centre markings, stopping at the junction.
   for(const z of [-4.7,4.7]){
     for(let x=-235;x<=235;x+=14){
