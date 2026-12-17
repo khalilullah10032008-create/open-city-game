@@ -163,8 +163,32 @@ const roadMat=makeRoadSurfaceMaterial(),sidewalkMat=makeConcreteMaterial(), line
 const solidColliders=[];
 const cameraBlockers=[];
 function addCollider(x,z,halfX,halfZ){solidColliders.push({minX:x-halfX,maxX:x+halfX,minZ:z-halfZ,maxZ:z+halfZ});}
-function collidesAt(x,z,radius){return solidColliders.some(b=>x+radius>b.minX&&x-radius<b.maxX&&z+radius>b.minZ&&z-radius<b.maxZ);}
-function moveWithCollision(object,dx,dz,radius){const nx=object.position.x+dx,nz=object.position.z+dz;if(!collidesAt(nx,object.position.z,radius))object.position.x=nx;if(!collidesAt(object.position.x,nz,radius))object.position.z=nz;}
+function collidesAt(x,z,radius){
+  if(solidColliders.some(b=>x+radius>b.minX&&x-radius<b.maxX&&z+radius>b.minZ&&z-radius<b.maxZ))return true;
+  // Vehicles must not drive into the raised mountain/desert terrain.
+  // The city centre remains flat; high terrain acts as a solid obstacle until
+  // proper winding mountain roads are added.
+  if(radius>=1.1&&typeof heightAt==='function'){
+    const terrainHeight=heightAt(x,z)-.08;
+    const currentFloor=heightAt(x,z);
+    if(terrainHeight>1.05)return true;
+    // Keep vehicles on the island instead of letting them drive out into ocean.
+    const islandEdge=Math.hypot(x/550,z/450);
+    if(islandEdge>.965)return true;
+  }
+  return false;
+}
+function moveWithCollision(object,dx,dz,radius){
+  // Substep fast movement so cars cannot tunnel through buildings or terrain.
+  const distance=Math.hypot(dx,dz),steps=Math.max(1,Math.ceil(distance/.35));
+  const sx=dx/steps,sz=dz/steps;
+  for(let i=0;i<steps;i++){
+    const nx=object.position.x+sx,nz=object.position.z+sz;
+    if(!collidesAt(nx,object.position.z,radius))object.position.x=nx;
+    if(!collidesAt(object.position.x,nz,radius))object.position.z=nz;
+    if(collidesAt(object.position.x+sx,object.position.z+sz,radius))break;
+  }
+}
 function box(w,h,d,material,x,y,z,shadow=true){const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),material);m.position.set(x,y,z);m.castShadow=shadow;m.receiveShadow=true;scene.add(m);return m;}
 // City blocks and broad intersecting roads
 for(let i=-4;i<=4;i++){
