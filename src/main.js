@@ -610,14 +610,23 @@ characterLoader.load('/models/Remy.fbx',(avatar)=>{
     handBone.add(weaponRoot);
     // Keep the pistol geometry in the character's local forward-facing axes.
     // The previous compound rotation turned the small weapon away from view.
-    weaponRoot.position.set(0,-0.045,0.015);
+    // Keep the pistol slightly forward of the palm and large enough to read
+    // clearly at the normal third-person camera distance.
+    weaponRoot.position.set(0,-0.015,-0.10);
     weaponRoot.rotation.set(0,0,0);
-    weaponRoot.scale.setScalar(1.8);
+    weaponRoot.scale.setScalar(2.35);
     weaponRoot.traverse(part=>{
       if(part.isMesh){
         part.visible=true;
         part.frustumCulled=false;
-        part.renderOrder=20;
+        part.renderOrder=1000;
+        if(part.material){
+          part.material=part.material.clone();
+          part.material.depthTest=false;
+          part.material.depthWrite=false;
+          part.material.side=THREE.DoubleSide;
+          part.material.needsUpdate=true;
+        }
       }
     });
     console.info('Weapon attached visibly to Remy hand:',handBone.name);
@@ -724,7 +733,7 @@ const weaponMetal=mat(0x252b30,.48),weaponGrip=mat(0x4a3025),weaponAccent=mat(0x
 let weaponMeshes=[];
 function buildWeapon(kind){
   weaponMeshes.forEach(m=>weaponRoot.remove(m));weaponMeshes=[];
-  const add=(geo,material,x,y,z)=>{const m=new THREE.Mesh(geo,material);m.position.set(x,y,z);weaponRoot.add(m);weaponMeshes.push(m);return m;};
+  const add=(geo,material,x,y,z)=>{const visibleMaterial=material.clone();visibleMaterial.depthTest=false;visibleMaterial.depthWrite=false;visibleMaterial.side=THREE.DoubleSide;const m=new THREE.Mesh(geo,visibleMaterial);m.position.set(x,y,z);m.renderOrder=1000;m.frustumCulled=false;weaponRoot.add(m);weaponMeshes.push(m);return m;};
   if(kind===0){
     add(new THREE.BoxGeometry(.16,.17,.48),weaponMetal,0,0,0);
     add(new THREE.BoxGeometry(.12,.25,.14),weaponGrip,0,-.18,.12);
