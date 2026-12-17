@@ -452,14 +452,13 @@ const khalilBoneOffsets={};
 function playPlayerAnimation(state){
   playerAnimationState=state;
   if(!playerMixer)return;
-  // Cool Man's supplied Pose clip is a static showcase pose, not a usable
-  // gameplay idle. Idle and jump are controlled from the rig's saved rest pose.
-  const action=(state==='walk'||state==='run')?playerActions.walk:null;
+  // Use the supplied Pose clip as the subtle idle base, while keeping the
+  // original walking clip unchanged. Jump and firing are layered procedurally.
+  const action=(state==='walk'||state==='run')?playerActions.walk:(state==='idle'?playerActions.idle:null);
   if(!action){
-    if(activePlayerAction){activePlayerAction.stop();activePlayerAction=null;}
+    if(activePlayerAction){activePlayerAction.fadeOut(.08);activePlayerAction=null;}
     return;
   }
-  // Keep the original walking clip intact; run simply plays it faster.
   action.timeScale=state==='run'?1.45:1;
   if(action===activePlayerAction)return;
   if(activePlayerAction)activePlayerAction.fadeOut(.12);
@@ -474,26 +473,24 @@ function animateKhalilSkeleton(dt,state,phase,idleTime,upperBodyOnly=false){
   const speed=running?1.05:.72;
   const swing=moving?Math.sin(phase)*speed:0;
   const idle=Math.sin(idleTime*1.8);
-  const firing=(performance.now()-lastShot)<170;
-  const recoil=firing?-.22:0;
+  const firing=(performance.now()-lastShot)<420;
+  const recoil=firing?-.48:0;
   const pose={
-    hips:[airborne?-.24:idle*.035,0,0],
-    spine:[airborne?-.22:(running?.09:0)+idle*.035+(firing?-.10:0),0,moving?Math.sin(phase)*.035:idle*.018],
-    spine1:[airborne?-.12:idle*.018,0,0],
+    hips:[airborne?-.38:idle*.055,0,0],
+    spine:[airborne?-.34:(running?.12:0)+idle*.065+(firing?-.18:0),0,moving?Math.sin(phase)*.045:idle*.035],
+    spine1:[airborne?-.2:idle*.035,0,0],
     spine2:[0,0,0],
-    head:[airborne?.12:idle*.025,0,0],
-    // Keep both arms in their imported natural rest pose while idle.
-    // Raise them only for a jump; apply a small right-arm recoil after a shot.
-    leftArm:[0,0,airborne?1.35:(moving?-.18-swing*.18:idle*.025)],
-    rightArm:[0,0,airborne?-1.35:(moving?.18+swing*.18:recoil+idle*.025)],
-    leftForeArm:[0,0,airborne?-.42:(moving?-.05-Math.max(0,-swing)*.12:idle*.012)],
-    rightForeArm:[0,0,airborne?.42:(moving?.05+Math.max(0,swing)*.12:recoil*.8+idle*.012)],
-    leftUpLeg:[airborne?-.72:swing,0,0],
-    rightUpLeg:[airborne?-.72:-swing,0,0],
-    leftLeg:[airborne?1.15:Math.max(0,-swing)*.95,0,0],
-    rightLeg:[airborne?1.15:Math.max(0,swing)*.95,0,0],
-    leftFoot:[airborne?-.25:0,0,0],
-    rightFoot:[airborne?-.25:0,0,0]
+    head:[airborne?.18:idle*.045,0,0],
+    leftArm:[0,0,airborne?1.05:(moving?-.18-swing*.18:idle*.035)],
+    rightArm:[0,0,airborne?-1.05:(moving?.18+swing*.18:recoil+idle*.035)],
+    leftForeArm:[0,0,airborne?-.55:(moving?-.05-Math.max(0,-swing)*.12:idle*.018)],
+    rightForeArm:[0,0,airborne?.55:(moving?.05+Math.max(0,swing)*.12:recoil*.9+idle*.018)],
+    leftUpLeg:[airborne?-.95:swing,0,0],
+    rightUpLeg:[airborne?-.95:-swing,0,0],
+    leftLeg:[airborne?1.35:Math.max(0,-swing)*.95,0,0],
+    rightLeg:[airborne?1.35:Math.max(0,swing)*.95,0,0],
+    leftFoot:[airborne?-.38:0,0,0],
+    rightFoot:[airborne?-.38:0,0,0]
   };
   const euler=new THREE.Euler();
   const delta=new THREE.Quaternion();
@@ -582,8 +579,11 @@ characterLoader.load('/models/CoolMan.glb',(gltf)=>{
     playerMixer=new THREE.AnimationMixer(avatar);
     for(const sourceClip of gltf.animations){
       const name=sourceClip.name.toLowerCase();
-      // Use only the real walk clip from this asset. Pose/salute/sit/cough are
-      // showcase gestures and must not be mistaken for gameplay locomotion.
+      if(/pose/.test(name)&&!playerActions.idle){
+        playerActions.idle=playerMixer.clipAction(sourceClip.clone());
+        playerActions.idle.setLoop(THREE.LoopRepeat,Infinity);
+        continue;
+      }
       if(!/walk|move/.test(name)||playerActions.walk)continue;
       const clip=sourceClip.clone();
       // Preserve the original walk gait; remove only root translation so the
@@ -597,8 +597,6 @@ characterLoader.load('/models/CoolMan.glb',(gltf)=>{
       });
       playerActions.walk=playerMixer.clipAction(clip);
     }
-    // Do not use the model's generic "Pose" clip as an idle animation.
-    // Custom idle/jump poses are driven procedurally below.
     if(!playerActions.run&&playerActions.walk)playerActions.run=playerActions.walk;
     playPlayerAnimation('idle');
   }
@@ -606,17 +604,7 @@ characterLoader.load('/models/CoolMan.glb',(gltf)=>{
   // Do not switch back to the old procedural player as a fallback.
   legacyPlayerVisual.visible=false;
   playerAvatar.visible=true;
-  console.group('Cool Man animation diagnostics');
-  for(const clip of gltf.animations){
-    console.log('CLIP:',clip.name,'duration:',clip.duration,'track count:',clip.tracks.length);
-    console.table(clip.tracks.map(track=>({
-      track:track.name,
-      channel:track.name.split('.').pop(),
-      keyframes:track.times?track.times.length:0,
-      values:track.values?track.values.length:0
-    })));
-  }
-  console.groupEnd();
+  console.info('Cool Man gameplay animations:',Object.keys(playerActions));
   console.info('Cool Man character loaded; animation clips:',gltf.animations.map(clip=>clip.name));
   notify('Cool Man character ready');
 },undefined,error=>{console.error('Cool Man character load failed',error);notify('Cool Man model failed to load');});
