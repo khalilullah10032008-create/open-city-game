@@ -57,7 +57,81 @@ function makeFacadeMaterial(color, repeat=2.5){
   return new THREE.MeshStandardMaterial({color,map:texture,roughness:.94,emissive:color,emissiveIntensity:.22});
 }
 const facade=(color)=>makeFacadeMaterial(color);
-const ground = new THREE.Mesh(new THREE.PlaneGeometry(500,500),mat(0x667568)); ground.rotation.x=-Math.PI/2; ground.position.y=-0.12; ground.receiveShadow=true; scene.add(ground);
+// OPEN CITY island world: a broad playable island surrounded by ocean.
+scene.background=new THREE.Color(0x78a9c4);
+scene.fog=new THREE.Fog(0x9bb9ca,260,1050);
+const ocean=new THREE.Mesh(new THREE.PlaneGeometry(2200,2200),new THREE.MeshStandardMaterial({color:0x245d78,roughness:.32,metalness:.08}));
+ocean.rotation.x=-Math.PI/2;ocean.position.y=-1.35;ocean.receiveShadow=false;scene.add(ocean);
+// One continuous low-poly terrain mesh keeps the world lightweight.
+{
+  const width=1100,depth=900,cols=140,rows=116,positions=[],colors=[],indices=[];
+  const green=new THREE.Color(0x55794a),deepGreen=new THREE.Color(0x365b3b),sand=new THREE.Color(0xc9a66c),beach=new THREE.Color(0xd9c18b),rock=new THREE.Color(0x777b78),snow=new THREE.Color(0xe8edf0);
+  const heightAt=(x,z)=>{
+    const nx=x/(width*.5),nz=z/(depth*.5),r=Math.sqrt(nx*nx+nz*nz);
+    const edge=Math.max(0,Math.min(1,(1-r)/.16));
+    let h=-1.4+Math.pow(edge,1.35)*2.1;
+    // Keep the downtown footprint level for the existing streets and buildings.
+    if(Math.abs(x)<175&&Math.abs(z)<175)return 0;
+    // Northern alpine ridge.
+    const mountainZone=Math.max(0,Math.min(1,(-z-190)/230));
+    const ridge=Math.max(0,1-Math.abs(x+35)/290);
+    h+=mountainZone*ridge*(115+18*Math.sin(x*.025)+10*Math.sin(z*.035));
+    // Rolling countryside and low hills.
+    h+=Math.max(0,Math.min(1,(r-.34)/.35))*((Math.sin(x*.018+z*.012)+Math.sin(z*.026-x*.009))*2.8);
+    return h;
+  };
+  for(let iz=0;iz<=rows;iz++)for(let ix=0;ix<=cols;ix++){
+    const x=(ix/cols-.5)*width,z=(iz/rows-.5)*depth,nx=x/(width*.5),nz=z/(depth*.5),r=Math.sqrt(nx*nx+nz*nz);
+    const y=heightAt(x,z);
+    positions.push(x,y,z);
+    let c=green.clone();
+    if(r>.84)c=beach.clone();
+    if(x>185&&z>25)c=sand.clone();
+    if(z< -265&&y>35)c=rock.clone().lerp(snow,Math.min(.9,(y-45)/75));
+    if(x< -180&&z> -250&&z<250)c=deepGreen.clone();
+    const variation=.94+.06*Math.sin(x*.07)*Math.cos(z*.055);
+    c.multiplyScalar(variation);colors.push(c.r,c.g,c.b);
+    if(ix<cols&&iz<rows){const a=iz*(cols+1)+ix,b=a+1,d=a+cols+1,e=d+1;indices.push(a,d,b,b,d,e);}
+  }
+  const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));geo.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));geo.setIndex(indices);geo.computeVertexNormals();
+  const terrain=new THREE.Mesh(geo,new THREE.MeshStandardMaterial({vertexColors:true,roughness:1,flatShading:true}));terrain.position.y=-.08;terrain.receiveShadow=true;scene.add(terrain);
+}
+// Snowy mountain peaks and rocky shoulders along the north coast.
+{
+  const rockMat=mat(0x777d7c),snowMat=mat(0xe8edf0),footMat=mat(0x536b54);
+  for(const [x,z,r,h] of [[-220,-355,78,145],[-95,-390,95,185],[55,-360,82,158],[185,-325,68,125],[285,-285,52,95]]){
+    const mountain=new THREE.Mesh(new THREE.ConeGeometry(r,h,7,3),rockMat);mountain.position.set(x,h*.43,z);mountain.rotation.y=.3;mountain.castShadow=true;scene.add(mountain);
+    const cap=new THREE.Mesh(new THREE.ConeGeometry(r*.43,h*.43,7,2),snowMat);cap.position.set(x,h*.77,z);cap.rotation.y=.3;cap.castShadow=true;scene.add(cap);
+    const foot=new THREE.Mesh(new THREE.ConeGeometry(r*1.3,18,8),footMat);foot.position.set(x,7,z);scene.add(foot);
+  }
+}
+// Forest belts: instanced trees keep draw calls low.
+{
+  const trunkGeo=new THREE.CylinderGeometry(.55,.8,9,6),leafGeo=new THREE.ConeGeometry(5.2,15,7);
+  const trunks=new THREE.InstancedMesh(trunkGeo,mat(0x59452f),260),leaves=new THREE.InstancedMesh(leafGeo,mat(0x28583b),260);
+  let n=0,attempts=0;
+  while(n<260&&attempts<900){attempts++;const x=-390+Math.random()*300,z=-180+Math.random()*520;
+    if(Math.abs(x)<180&&Math.abs(z)<175)continue;
+    if(Math.hypot(x/550,z/450)>.88)continue;
+    const y=heightAt(x,z);if(y>45)continue;
+    const scale=.72+Math.random()*.7,m=new THREE.Matrix4();
+    m.makeScale(scale,scale,scale).setPosition(x,y+4.5*scale,z);trunks.setMatrixAt(n,m);
+    m.makeScale(scale,scale,scale).setPosition(x,y+15*scale,z);leaves.setMatrixAt(n,m);n++;
+  }
+  trunks.count=n;leaves.count=n;scene.add(trunks,leaves);
+}
+// Desert dunes and sandstone mesas on the eastern side of the island.
+{
+  const duneMat=mat(0xc5a16a),cliffMat=mat(0x956b48);
+  for(let i=0;i<18;i++){const x=235+Math.random()*260,z=70+Math.random()*300,y=heightAt(x,z);
+    const dune=new THREE.Mesh(new THREE.SphereGeometry(1,10,7),duneMat);dune.scale.set(18+Math.random()*28,3+Math.random()*5,12+Math.random()*20);dune.position.set(x,y+1,z);dune.rotation.y=Math.random()*Math.PI;scene.add(dune);}
+  for(const [x,z,scale] of [[430,250,1],[350,345,.8],[475,120,.7]]){const mesa=new THREE.Mesh(new THREE.CylinderGeometry(20*scale,31*scale,32*scale,6),cliffMat);mesa.position.set(x,heightAt(x,z)+16*scale,z);scene.add(mesa);}
+}
+// A winding blue river through the forest and into the sea.
+{
+  const riverCurve=new THREE.CatmullRomCurve3([new THREE.Vector3(-285,1,-430),new THREE.Vector3(-310,1,-300),new THREE.Vector3(-250,1,-180),new THREE.Vector3(-300,1,-45),new THREE.Vector3(-255,1,90),new THREE.Vector3(-330,1,235),new THREE.Vector3(-280,1,420)]);
+  const river=new THREE.Mesh(new THREE.TubeGeometry(riverCurve,100,8,8,false),new THREE.MeshStandardMaterial({color:0x287d9b,roughness:.22,metalness:.12}));scene.add(river);
+}
 function makeRoadSurfaceMaterial(baseColor=0x292d30){
   const canvas=document.createElement('canvas');canvas.width=canvas.height=512;
   const ctx=canvas.getContext('2d');ctx.fillStyle='#292d30';ctx.fillRect(0,0,512,512);
