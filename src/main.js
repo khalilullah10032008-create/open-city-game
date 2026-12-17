@@ -606,6 +606,17 @@ characterLoader.load('/models/CoolMan.glb',(gltf)=>{
   // Do not switch back to the old procedural player as a fallback.
   legacyPlayerVisual.visible=false;
   playerAvatar.visible=true;
+  console.group('Cool Man animation diagnostics');
+  for(const clip of gltf.animations){
+    console.log('CLIP:',clip.name,'duration:',clip.duration,'track count:',clip.tracks.length);
+    console.table(clip.tracks.map(track=>({
+      track:track.name,
+      channel:track.name.split('.').pop(),
+      keyframes:track.times?track.times.length:0,
+      values:track.values?track.values.length:0
+    })));
+  }
+  console.groupEnd();
   console.info('Cool Man character loaded; animation clips:',gltf.animations.map(clip=>clip.name));
   notify('Cool Man character ready');
 },undefined,error=>{console.error('Cool Man character load failed',error);notify('Cool Man model failed to load');});
