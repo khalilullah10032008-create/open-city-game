@@ -608,11 +608,19 @@ characterLoader.load('/models/Remy.fbx',(avatar)=>{
   weaponRoot.scale.setScalar(1.25);
   if(handBone){
     handBone.add(weaponRoot);
-    // Mixamo hand bones are not aligned to the weapon's forward axis.
-    // This offset places the grip in the palm and points the barrel ahead.
-    weaponRoot.position.set(0,-0.025,0.085);
-    weaponRoot.rotation.set(Math.PI/2,0,Math.PI/2);
-    console.info('Weapon attached to Remy hand:',handBone.name);
+    // Keep the pistol geometry in the character's local forward-facing axes.
+    // The previous compound rotation turned the small weapon away from view.
+    weaponRoot.position.set(0,-0.045,0.015);
+    weaponRoot.rotation.set(0,0,0);
+    weaponRoot.scale.setScalar(1.8);
+    weaponRoot.traverse(part=>{
+      if(part.isMesh){
+        part.visible=true;
+        part.frustumCulled=false;
+        part.renderOrder=20;
+      }
+    });
+    console.info('Weapon attached visibly to Remy hand:',handBone.name);
   }else{
     playerAvatar.add(weaponRoot);
     weaponRoot.position.set(.34,1.12,-.30);
