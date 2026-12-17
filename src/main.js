@@ -62,24 +62,23 @@ scene.background=new THREE.Color(0x78a9c4);
 scene.fog=new THREE.Fog(0x9bb9ca,260,1050);
 const ocean=new THREE.Mesh(new THREE.PlaneGeometry(2200,2200),new THREE.MeshStandardMaterial({color:0x245d78,roughness:.32,metalness:.08}));
 ocean.rotation.x=-Math.PI/2;ocean.position.y=-1.35;ocean.receiveShadow=false;scene.add(ocean);
+// Shared island height function is used by terrain, forests and desert props.
+const islandWidth=1100,islandDepth=900;
+const heightAt=(x,z)=>{
+  const nx=x/(islandWidth*.5),nz=z/(islandDepth*.5),r=Math.sqrt(nx*nx+nz*nz);
+  const edge=Math.max(0,Math.min(1,(1-r)/.16));
+  let h=-1.4+Math.pow(edge,1.35)*2.1;
+  if(Math.abs(x)<275&&Math.abs(z)<275)return 0;
+  const mountainZone=Math.max(0,Math.min(1,(-z-190)/230));
+  const ridge=Math.max(0,1-Math.abs(x+35)/290);
+  h+=mountainZone*ridge*(115+18*Math.sin(x*.025)+10*Math.sin(z*.035));
+  h+=Math.max(0,Math.min(1,(r-.34)/.35))*((Math.sin(x*.018+z*.012)+Math.sin(z*.026-x*.009))*2.8);
+  return h;
+};
 // One continuous low-poly terrain mesh keeps the world lightweight.
 {
-  const width=1100,depth=900,cols=140,rows=116,positions=[],colors=[],indices=[];
+  const width=islandWidth,depth=islandDepth,cols=140,rows=116,positions=[],colors=[],indices=[];
   const green=new THREE.Color(0x55794a),deepGreen=new THREE.Color(0x365b3b),sand=new THREE.Color(0xc9a66c),beach=new THREE.Color(0xd9c18b),rock=new THREE.Color(0x777b78),snow=new THREE.Color(0xe8edf0);
-  const heightAt=(x,z)=>{
-    const nx=x/(width*.5),nz=z/(depth*.5),r=Math.sqrt(nx*nx+nz*nz);
-    const edge=Math.max(0,Math.min(1,(1-r)/.16));
-    let h=-1.4+Math.pow(edge,1.35)*2.1;
-    // Keep the downtown footprint level for the existing streets and buildings.
-    if(Math.abs(x)<275&&Math.abs(z)<275)return 0;
-    // Northern alpine ridge.
-    const mountainZone=Math.max(0,Math.min(1,(-z-190)/230));
-    const ridge=Math.max(0,1-Math.abs(x+35)/290);
-    h+=mountainZone*ridge*(115+18*Math.sin(x*.025)+10*Math.sin(z*.035));
-    // Rolling countryside and low hills.
-    h+=Math.max(0,Math.min(1,(r-.34)/.35))*((Math.sin(x*.018+z*.012)+Math.sin(z*.026-x*.009))*2.8);
-    return h;
-  };
   for(let iz=0;iz<=rows;iz++)for(let ix=0;ix<=cols;ix++){
     const x=(ix/cols-.5)*width,z=(iz/rows-.5)*depth,nx=x/(width*.5),nz=z/(depth*.5),r=Math.sqrt(nx*nx+nz*nz);
     const y=heightAt(x,z);
