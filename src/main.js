@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { FBXLoader } from 'three/addons/loaders/FBXLoader.js';
 import './style.css';
 
 const app = document.querySelector('#app');
@@ -512,6 +513,18 @@ function animateKhalilSkeleton(dt,state,phase,idleTime,upperBodyOnly=false){
     bone.quaternion.slerp(target,1-Math.exp(18*dt));
   }
 }
+// Inspect the downloaded Mixamo idle FBX before binding it to Cool Man.
+// This diagnostic does not alter the current character or its working walk action.
+const idleFbxLoader=new FBXLoader();
+idleFbxLoader.load('/models/CoolMan_Idle.fbx',(idleFbx)=>{
+  const clips=idleFbx.animations||[];
+  console.info('Cool Man idle FBX loaded; clips:',clips.map(clip=>({name:clip.name,duration:clip.duration,tracks:clip.tracks.length})));
+  if(clips[0])console.info('Cool Man idle FBX track names:',clips[0].tracks.map(track=>track.name));
+  const sourceBones=[];
+  idleFbx.traverse(node=>{if(node.isBone)sourceBones.push(node.name);});
+  console.info('Cool Man idle FBX bones:',sourceBones);
+},undefined,error=>console.error('Cool Man idle FBX load failed:',error));
+
 const characterLoader=new GLTFLoader();
 characterLoader.load('/models/CoolMan.glb',(gltf)=>{
   const avatar=gltf.scene;
