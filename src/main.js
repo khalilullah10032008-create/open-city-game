@@ -523,15 +523,14 @@ idleFbxLoader.load('/models/CoolMan_Idle.fbx',(idleFbx)=>{
   console.info('Cool Man idle FBX bones:',sourceBones);
 },undefined,error=>console.error('Cool Man idle FBX load failed:',error));
 
-const characterLoader=new GLTFLoader();
-characterLoader.load('/models/CoolMan.glb',(gltf)=>{
-  const avatar=gltf.scene;
-  avatar.name='CoolMan';
-  // Correct only the visual model's facing direction; do not change movement,
-  // animation clips, weapon attachment, camera, or collision logic.
+// Load Remy as the visible player character. Keep the existing player controller,
+// weapons, camera, collision and vehicle systems unchanged.
+const characterLoader=new FBXLoader();
+characterLoader.load('/models/Remy.fbx',(avatar)=>{
+  avatar.name='Remy';
   avatar.rotation.y=Math.PI;
   avatar.updateMatrixWorld(true);
-  // Fit the scanned character to the existing player height and ground level.
+  // Fit Remy to the same 2.85-unit player height used by the previous character.
   const bounds=new THREE.Box3().setFromObject(avatar);
   const size=bounds.getSize(new THREE.Vector3());
   if(size.y>0){
@@ -543,45 +542,54 @@ characterLoader.load('/models/CoolMan.glb',(gltf)=>{
     avatar.position.set(-center.x,-fitted.min.y,-center.z);
   }
   avatar.traverse(node=>{
-    if(node.isMesh){node.castShadow=true;node.receiveShadow=true;}
+    if(node.isMesh){
+      node.castShadow=true;
+      node.receiveShadow=true;
+      if(node.material){
+        const materials=Array.isArray(node.material)?node.material:[node.material];
+        for(const material of materials){
+          if(material){material.needsUpdate=true;}
+        }
+      }
+    }
   });
   playerAvatar.add(avatar);
-  // Bind the imported GLB's actual
-  // Mixamo skeleton and drive the bones procedurally for idle, walk, run and jump.
-  // Cool Man uses colon-separated Mixamo names (for example
-  // "mixamorig:RightHand_77"), unlike the older Khalil rig's underscore names.
-  // Normalize punctuation and numeric suffixes before matching so custom poses
-  // bind to the actual imported skeleton instead of silently doing nothing.
+
+  // Map Remy's Mixamo bones for gameplay poses and weapon attachment.
+  const normalizeBoneName=name=>(name||'').toLowerCase().replace(/[^a-z0-9]/g,'').replace(/\\d+$/,'');
+  const remyBones=new Map();
   avatar.traverse(node=>{
-    if(!node.isBone)return;
-    const n=(node.name||'').toLowerCase().replace(/[^a-z0-9]/g,'');
-    const has=(part)=>n.includes('mixamorig'+part);
-    if(has('hips')&&!khalilBones.hips)khalilBones.hips=node;
-    else if(has('spine2')&&!khalilBones.spine2)khalilBones.spine2=node;
-    else if(has('spine1')&&!khalilBones.spine1)khalilBones.spine1=node;
-    else if(has('spine')&&!/spine[12]/.test(n)&&!khalilBones.spine)khalilBones.spine=node;
-    else if(has('head')&&!n.includes('headtop')&&!khalilBones.head)khalilBones.head=node;
-    else if(has('leftupleg')&&!khalilBones.leftUpLeg)khalilBones.leftUpLeg=node;
-    else if(has('rightupleg')&&!khalilBones.rightUpLeg)khalilBones.rightUpLeg=node;
-    else if(has('leftleg')&&!n.includes('leftupleg')&&!khalilBones.leftLeg)khalilBones.leftLeg=node;
-    else if(has('rightleg')&&!n.includes('rightupleg')&&!khalilBones.rightLeg)khalilBones.rightLeg=node;
-    else if(has('leftfoot')&&!khalilBones.leftFoot)khalilBones.leftFoot=node;
-    else if(has('rightfoot')&&!khalilBones.rightFoot)khalilBones.rightFoot=node;
-    else if(has('leftarm')&&!n.includes('leftforearm')&&!khalilBones.leftArm)khalilBones.leftArm=node;
-    else if(has('rightarm')&&!n.includes('rightforearm')&&!khalilBones.rightArm)khalilBones.rightArm=node;
-    else if(has('leftforearm')&&!khalilBones.leftForeArm)khalilBones.leftForeArm=node;
-    else if(has('rightforearm')&&!khalilBones.rightForeArm)khalilBones.rightForeArm=node;
+    if(node.isBone){
+      remyBones.set(normalizeBoneName(node.name),node.name);
+      const n=normalizeBoneName(node.name);
+      const has=part=>n.includes('mixamorig'+part);
+      if(has('hips')&&!khalilBones.hips)khalilBones.hips=node;
+      else if(has('spine2')&&!khalilBones.spine2)khalilBones.spine2=node;
+      else if(has('spine1')&&!khalilBones.spine1)khalilBones.spine1=node;
+      else if(has('spine')&&!/spine[12]/.test(n)&&!khalilBones.spine)khalilBones.spine=node;
+      else if(has('head')&&!n.includes('headtop')&&!khalilBones.head)khalilBones.head=node;
+      else if(has('leftupleg')&&!khalilBones.leftUpLeg)khalilBones.leftUpLeg=node;
+      else if(has('rightupleg')&&!khalilBones.rightUpLeg)khalilBones.rightUpLeg=node;
+      else if(has('leftleg')&&!n.includes('leftupleg')&&!khalilBones.leftLeg)khalilBones.leftLeg=node;
+      else if(has('rightleg')&&!n.includes('rightupleg')&&!khalilBones.rightLeg)khalilBones.rightLeg=node;
+      else if(has('leftfoot')&&!khalilBones.leftFoot)khalilBones.leftFoot=node;
+      else if(has('rightfoot')&&!khalilBones.rightFoot)khalilBones.rightFoot=node;
+      else if(has('leftarm')&&!n.includes('leftforearm')&&!khalilBones.leftArm)khalilBones.leftArm=node;
+      else if(has('rightarm')&&!n.includes('rightforearm')&&!khalilBones.rightArm)khalilBones.rightArm=node;
+      else if(has('leftforearm')&&!khalilBones.leftForeArm)khalilBones.leftForeArm=node;
+      else if(has('rightforearm')&&!khalilBones.rightForeArm)khalilBones.rightForeArm=node;
+    }
   });
-  for(const [key,bone] of Object.entries(khalilBones))khalilRestRotations.set(key,bone.quaternion.clone());
-  console.info('Cool Man rig mapped:',Object.keys(khalilBones));
-  // Attach the existing weapon to a hand bone when the scan exposes one.
+  for(const [key,bone] of Object.entries(khalilBones)){
+    if(bone)khalilRestRotations.set(key,bone.quaternion.clone());
+  }
+  console.info('Remy rig mapped:',Object.keys(khalilBones));
+
+  // Attach the current weapon to Remy's right hand when available.
   let handBone=null;
   avatar.traverse(node=>{
-    if(node.isBone&&/right.?hand|hand.?r|r.?hand|mixamorigright hand/i.test(node.name))handBone=node;
+    if(node.isBone&&/mixamorig:?right.?hand|right.?hand/i.test(node.name))handBone=node;
   });
-  if(!handBone){
-    avatar.traverse(node=>{if(!handBone&&node.isBone&&/hand/i.test(node.name))handBone=node;});
-  }
   if(handBone){
     handBone.add(weaponRoot);
     weaponRoot.position.set(0,0,0);
@@ -590,70 +598,69 @@ characterLoader.load('/models/CoolMan.glb',(gltf)=>{
     playerAvatar.add(weaponRoot);
     weaponRoot.position.set(.34,1.05,-.22);
   }
-  if(gltf.animations&&gltf.animations.length){
-    playerMixer=new THREE.AnimationMixer(avatar);
-    for(const sourceClip of gltf.animations){
-      const name=sourceClip.name.toLowerCase();
-      // Do not bind the GLB's Pose clip: it competes with our controlled
-      // idle and jump poses. Keep the original walking clip as-is.
-      if(!/walk|move/.test(name)||playerActions.walk)continue;
-      const clip=sourceClip.clone();
-      // Preserve the original walk gait; remove only root translation so the
-      // character does not slide forward/backward inside the player controller.
-      clip.tracks=clip.tracks.filter(track=>{
-        const n=track.name.toLowerCase();
-        const path=n.split('.').pop();
-        const target=n.slice(0,n.lastIndexOf('.'));
-        const hipsTranslation=(path==='position'||path==='translation')&&/hips_?\d*/i.test(target);
-        return !hipsTranslation;
-      });
+
+  playerMixer=new THREE.AnimationMixer(avatar);
+
+  // Reuse the known working Cool Man walk clip, retargeted by Mixamo bone name.
+  const walkSourceLoader=new GLTFLoader();
+  walkSourceLoader.load('/models/CoolMan.glb',(walkSource)=>{
+    const sourceClip=(walkSource.animations||[]).find(clip=>/walk|move/i.test(clip.name));
+    if(!sourceClip){console.warn('No existing walk clip found in CoolMan.glb');return;}
+    const clip=sourceClip.clone();
+    let mapped=0;
+    clip.tracks=clip.tracks.filter(track=>{
+      const dot=track.name.lastIndexOf('.');
+      if(dot<0)return false;
+      const property=track.name.slice(dot+1);
+      if(property!=='quaternion')return false;
+      const sourceName=track.name.slice(0,dot);
+      const targetName=remyBones.get(normalizeBoneName(sourceName));
+      if(!targetName)return false;
+      track.name=targetName+'.quaternion';
+      mapped++;
+      return true;
+    });
+    if(mapped){
+      clip.name='Remy_Walk';
       playerActions.walk=playerMixer.clipAction(clip);
-    }
-    if(!playerActions.run&&playerActions.walk)playerActions.run=playerActions.walk;
-    // Retarget the Mixamo FBX idle tracks to the existing Cool Man GLB bones.
-    // Only quaternion tracks are used; the FBX hips position track is omitted
-    // so the idle animation cannot move the player controller/root.
-    const idleFbxLoader=new FBXLoader();
-    idleFbxLoader.load('/models/CoolMan_Idle.fbx',(idleFbx)=>{
-      const sourceClip=idleFbx.animations&&idleFbx.animations[0];
-      if(!sourceClip){console.warn('Cool Man idle FBX contains no animation clip');return;}
-      const boneNames=new Map();
-      avatar.traverse(node=>{
-        if(node.isBone){
-          const key=(node.name||'').toLowerCase().replace(/[^a-z0-9]/g,'').replace(/\\d+$/,'');
-          boneNames.set(key,node.name);
-        }
-      });
-      const idleClip=sourceClip.clone();
-      let mapped=0,missing=0;
-      idleClip.tracks=idleClip.tracks.filter(track=>{
-        const dot=track.name.lastIndexOf('.');
-        if(dot<0||track.name.slice(dot+1)!=='quaternion')return false;
-        const sourceName=track.name.slice(0,dot);
-        const key=sourceName.toLowerCase().replace(/[^a-z0-9]/g,'').replace(/\\d+$/,'');
-        const targetName=boneNames.get(key);
-        if(!targetName){missing++;return false;}
-        track.name=targetName+'.quaternion';
-        mapped++;
-        return true;
-      });
-      if(mapped===0){console.error('Cool Man idle retarget failed; no matching bones');return;}
-      idleClip.name='CoolMan_Idle';
+      console.info('Remy walk animation retargeted:',mapped,'tracks');
+      if(playerAnimationState==='walk'||playerAnimationState==='run')playPlayerAnimation(playerAnimationState);
+    }else console.warn('Remy walk retarget failed: no matching Mixamo bones');
+  },undefined,error=>console.error('Cool Man walk source failed:',error));
+
+  // Retarget the existing Mixamo idle FBX to Remy's skeleton.
+  const idleFbxLoader=new FBXLoader();
+  idleFbxLoader.load('/models/CoolMan_Idle.fbx',(idleFbx)=>{
+    const sourceClip=idleFbx.animations&&idleFbx.animations[0];
+    if(!sourceClip){console.warn('Idle FBX contains no animation clip');return;}
+    const idleClip=sourceClip.clone();
+    let mapped=0,missing=0;
+    idleClip.tracks=idleClip.tracks.filter(track=>{
+      const dot=track.name.lastIndexOf('.');
+      if(dot<0||track.name.slice(dot+1)!=='quaternion')return false;
+      const targetName=remyBones.get(normalizeBoneName(track.name.slice(0,dot)));
+      if(!targetName){missing++;return false;}
+      track.name=targetName+'.quaternion';
+      mapped++;
+      return true;
+    });
+    if(mapped){
+      idleClip.name='Remy_Idle';
       playerActions.idle=playerMixer.clipAction(idleClip);
       playerActions.idle.setLoop(THREE.LoopRepeat,Infinity);
-      console.info('Cool Man idle animation retargeted:',{mappedTracks:mapped,unmatchedTracks:missing,duration:idleClip.duration});
+      console.info('Remy idle animation retargeted:',{mappedTracks:mapped,unmatchedTracks:missing});
       if(playerAnimationState==='idle')playPlayerAnimation('idle');
-    },undefined,error=>console.error('Cool Man idle FBX load failed:',error));
-    playPlayerAnimation('idle');
-  }
-  // Keep the imported Cool Man model visible even if the GLB has no animation clips.
-  // Do not switch back to the old procedural player as a fallback.
+    }else console.warn('Remy idle retarget failed: no matching Mixamo bones');
+  },undefined,error=>console.error('Idle FBX load failed:',error));
+
   legacyPlayerVisual.visible=false;
   playerAvatar.visible=true;
-  console.info('Cool Man gameplay animations:',Object.keys(playerActions));
-  console.info('Cool Man character loaded; animation clips:',gltf.animations.map(clip=>clip.name));
-  notify('Cool Man character ready');
-},undefined,error=>{console.error('Cool Man character load failed',error);notify('Cool Man model failed to load');});
+  console.info('Remy character loaded; embedded clips:',(avatar.animations||[]).map(clip=>clip.name));
+  notify('Remy character ready');
+},undefined,error=>{
+  console.error('Remy character load failed:',error);
+  notify('Remy model failed to load');
+});
 const weaponMetal=mat(0x252b30,.48),weaponGrip=mat(0x4a3025),weaponAccent=mat(0x777f82,.5);
 let weaponMeshes=[];
 function buildWeapon(kind){
