@@ -500,9 +500,17 @@ function animateKhalilSkeleton(dt,state,phase,idleTime,upperBodyOnly=false){
   };
   const euler=new THREE.Euler();
   const delta=new THREE.Quaternion();
-  if(upperBodyOnly&&!firing)return;
+  // During the idle clip, gently correct the torso chain toward Remy's
+  // neutral upright rest pose. This removes a slouched lean without freezing
+  // the natural arm motion from the imported professional idle animation.
+  if(upperBodyOnly&&!firing&&state!=='idle')return;
   for(const [key,angles] of Object.entries(pose)){
-    if(upperBodyOnly&&!['spine','spine1','spine2','head','rightArm','rightForeArm'].includes(key))continue;
+    if(upperBodyOnly){
+      const allowed=state==='idle'
+        ? ['hips','spine','spine1','spine2','head']
+        : ['spine','spine1','spine2','head','rightArm','rightForeArm'];
+      if(!allowed.includes(key))continue;
+    }
     const bone=khalilBones[key],rest=khalilRestRotations.get(key);
     if(!bone||!rest)continue;
     euler.set(angles[0],angles[1],angles[2],'XYZ');
