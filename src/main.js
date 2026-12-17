@@ -453,16 +453,19 @@ const khalilBoneOffsets={};
 function playPlayerAnimation(state){
   playerAnimationState=state;
   if(!playerMixer)return;
-  // Use the Mixamo FBX idle when standing and preserve the original GLB walk.
-  const action=state==='idle'?playerActions.idle:((state==='walk'||state==='run')?playerActions.walk:null);
+  // Keep the working Mixamo idle and use separate Remy clips for each movement.
+  const action=state==='idle'?playerActions.idle:
+    state==='walk'?playerActions.walk:
+    state==='run'?(playerActions.run||playerActions.walk):
+    state==='jump'?playerActions.jump:null;
   if(!action){
     if(activePlayerAction){activePlayerAction.fadeOut(.12);activePlayerAction=null;}
     return;
   }
-  action.timeScale=state==='run'?1.45:1;
   if(action===activePlayerAction)return;
   if(activePlayerAction)activePlayerAction.fadeOut(.12);
   action.enabled=true;
+  action.timeScale=1;
   action.setLoop(THREE.LoopRepeat,Infinity);
   action.clampWhenFinished=false;
   action.reset().fadeIn(.18).play();
@@ -601,7 +604,37 @@ characterLoader.load('/models/Remy.fbx',(avatar)=>{
 
   playerMixer=new THREE.AnimationMixer(avatar);
 
-  // Reuse the known working Cool Man walk clip, retargeted by Mixamo bone name.
+  // Load the three dedicated Remy Mixamo animations and retarget their bone tracks.
+  // Position tracks are intentionally excluded so animation cannot move Remy away
+  // from the game controller's position.
+  const remyAnimationLoader=new FBXLoader();
+  const loadRemyAnimation=(file,state)=>{
+    remyAnimationLoader.load('/models/'+file,(source)=>{
+      const sourceClip=source.animations&&source.animations[0];
+      if(!sourceClip){console.warn(file+' contains no animation clip');return;}
+      const clip=sourceClip.clone();
+      let mapped=0;
+      clip.tracks=clip.tracks.filter(track=>{
+        const dot=track.name.lastIndexOf('.');
+        if(dot<0||track.name.slice(dot+1)!=='quaternion')return false;
+        const targetName=remyBones.get(normalizeBoneName(track.name.slice(0,dot)));
+        if(!targetName)return false;
+        track.name=targetName+'.quaternion';
+        mapped++;
+        return true;
+      });
+      if(!mapped){console.warn(file+' retarget failed: no matching Mixamo bones');return;}
+      clip.name='Remy_'+state.charAt(0).toUpperCase()+state.slice(1);
+      playerActions[state]=playerMixer.clipAction(clip);
+      console.info('Remy '+state+' animation retargeted:',mapped,'tracks');
+      if(playerAnimationState===state)playPlayerAnimation(state);
+    },undefined,error=>console.error(file+' load failed:',error));
+  };
+  loadRemyAnimation('Remy_Walk.fbx','walk');
+  loadRemyAnimation('Remy_Run.fbx','run');
+  loadRemyAnimation('Remy_Jump.fbx','jump');
+
+  // Reuse the known working Cool Man walk clip only as a fallback if Remy Walk fails.
   const walkSourceLoader=new GLTFLoader();
   walkSourceLoader.load('/models/CoolMan.glb',(walkSource)=>{
     const sourceClip=(walkSource.animations||[]).find(clip=>/walk|move/i.test(clip.name));
@@ -1281,7 +1314,7 @@ function animate(){requestAnimationFrame(animate);const dt=Math.min(clock.getDel
   if(o.position.x===bx&&o.position.z===bz)v.speed=0;
   player.position.copy(o.position);player.position.y-=.48;player.rotation.y=o.rotation.y;player.visible=true;player.scale.set(.78,.68,.78);legs[0].rotation.x=1.05;legs[1].rotation.x=1.05;lowerLegs[0].rotation.x=-1.05;lowerLegs[1].rotation.x=-1.05;arms[0].rotation.x=1.05;arms[1].rotation.x=1.05;lowerArms[0].rotation.x=-.9;lowerArms[1].rotation.x=-.9;
  }
- else{player.visible=true;player.scale.set(1,1,1);const move=new THREE.Vector3((keys.KeyD?1:0)-(keys.KeyA?1:0),0,(keys.KeyS?1:0)-(keys.KeyW?1:0));playerMoving=move.lengthSq()>0;if(playerMoving){move.normalize().applyAxisAngle(new THREE.Vector3(0,1,0),camYaw);const velocity=keys.ShiftLeft?8.5:4.7;const step=move.clone().multiplyScalar(velocity*dt);moveWithCollision(player,step.x,step.z,.48);heading=Math.atan2(-move.x,-move.z);player.rotation.y=THREE.MathUtils.damp(player.rotation.y,heading,12,dt);}const isRunning=playerMoving&&keys.ShiftLeft;const gait=isRunning?13:8;walkPhase+=dt*gait*(playerMoving?1:0);idlePhase+=dt;const swing=playerMoving?Math.sin(walkPhase)*(isRunning?.86:.62):0;const airborne=player.position.y>.02;const locomotionState=airborne?'jump':(isRunning?'run':(playerMoving?'walk':'idle'));playPlayerAnimation(locomotionState);if(locomotionState==='walk'||locomotionState==='run'||(locomotionState==='idle'&&playerActions.idle))animateKhalilSkeleton(dt,locomotionState,walkPhase,idlePhase,true);else animateKhalilSkeleton(dt,locomotionState,walkPhase,idlePhase);const reloadDuration=weaponData[weaponIndex].reload*1000;const reloadProgress=reloading?THREE.MathUtils.clamp(1-(reloadEnds-performance.now())/reloadDuration,0,1):0;const reloadMotion=reloading?Math.sin(reloadProgress*Math.PI):0;const idleSway=Math.sin(idlePhase*1.7)*.025;const smoothJoint=(joint,value)=>{joint.rotation.x=THREE.MathUtils.damp(joint.rotation.x,value,15,dt);};smoothJoint(legs[0],airborne?-.42:swing);smoothJoint(legs[1],airborne?-.42:-swing);smoothJoint(lowerLegs[0],airborne?1.05:Math.max(0,-swing)*.85);smoothJoint(lowerLegs[1],airborne?1.05:Math.max(0,swing)*.85);smoothJoint(arms[0],airborne?-.95:(playerMoving?-swing*.82:idleSway)+reloadMotion*.62);smoothJoint(arms[1],airborne?-.95:.28+(playerMoving?swing*.14:idleSway*.5)-reloadMotion*.18);smoothJoint(lowerArms[0],airborne?-.25:-reloadMotion*1.05);smoothJoint(lowerArms[1],airborne?-.25:-.34+reloadMotion*.42);player.userData.jumpVelocity=(player.userData.jumpVelocity||0)-22*dt;player.position.y=Math.max(0,player.position.y+player.userData.jumpVelocity*dt);if(player.position.y===0){player.userData.jumpVelocity=0;player.userData.jumpForwardVelocity=0;}else if(player.userData.jumpForwardVelocity){const jumpStep=player.userData.jumpForwardVelocity*dt;moveWithCollision(player,-Math.sin(player.rotation.y)*jumpStep,-Math.cos(player.rotation.y)*jumpStep,.48);player.userData.jumpForwardVelocity*=Math.exp(-1.5*dt);}torso.rotation.z=playerMoving?Math.sin(walkPhase)*.025:Math.sin(idlePhase*1.7)*.008;torso.rotation.x=airborne?-.12:(isRunning?.1:0)+Math.sin(idlePhase*2.1)*.012;torso.position.y=1.42+Math.sin(idlePhase*2.1)*.018+(playerMoving?Math.abs(swing)*.018:0);headGroup.rotation.x=airborne?.08:Math.sin(idlePhase*2.1)*.008;headGroup.rotation.y=THREE.MathUtils.damp(headGroup.rotation.y,0,5,dt);}
+ else{player.visible=true;player.scale.set(1,1,1);const move=new THREE.Vector3((keys.KeyD?1:0)-(keys.KeyA?1:0),0,(keys.KeyS?1:0)-(keys.KeyW?1:0));playerMoving=move.lengthSq()>0;if(playerMoving){move.normalize().applyAxisAngle(new THREE.Vector3(0,1,0),camYaw);const velocity=keys.ShiftLeft?8.5:4.7;const step=move.clone().multiplyScalar(velocity*dt);moveWithCollision(player,step.x,step.z,.48);heading=Math.atan2(-move.x,-move.z);player.rotation.y=THREE.MathUtils.damp(player.rotation.y,heading,12,dt);}const isRunning=playerMoving&&keys.ShiftLeft;const gait=isRunning?13:8;walkPhase+=dt*gait*(playerMoving?1:0);idlePhase+=dt;const swing=playerMoving?Math.sin(walkPhase)*(isRunning?.86:.62):0;const airborne=player.position.y>.02;const locomotionState=airborne?'jump':(isRunning?'run':(playerMoving?'walk':'idle'));playPlayerAnimation(locomotionState);if(playerActions[locomotionState]||(locomotionState==='run'&&playerActions.walk))animateKhalilSkeleton(dt,locomotionState,walkPhase,idlePhase,true);else animateKhalilSkeleton(dt,locomotionState,walkPhase,idlePhase);const reloadDuration=weaponData[weaponIndex].reload*1000;const reloadProgress=reloading?THREE.MathUtils.clamp(1-(reloadEnds-performance.now())/reloadDuration,0,1):0;const reloadMotion=reloading?Math.sin(reloadProgress*Math.PI):0;const idleSway=Math.sin(idlePhase*1.7)*.025;const smoothJoint=(joint,value)=>{joint.rotation.x=THREE.MathUtils.damp(joint.rotation.x,value,15,dt);};smoothJoint(legs[0],airborne?-.42:swing);smoothJoint(legs[1],airborne?-.42:-swing);smoothJoint(lowerLegs[0],airborne?1.05:Math.max(0,-swing)*.85);smoothJoint(lowerLegs[1],airborne?1.05:Math.max(0,swing)*.85);smoothJoint(arms[0],airborne?-.95:(playerMoving?-swing*.82:idleSway)+reloadMotion*.62);smoothJoint(arms[1],airborne?-.95:.28+(playerMoving?swing*.14:idleSway*.5)-reloadMotion*.18);smoothJoint(lowerArms[0],airborne?-.25:-reloadMotion*1.05);smoothJoint(lowerArms[1],airborne?-.25:-.34+reloadMotion*.42);player.userData.jumpVelocity=(player.userData.jumpVelocity||0)-22*dt;player.position.y=Math.max(0,player.position.y+player.userData.jumpVelocity*dt);if(player.position.y===0){player.userData.jumpVelocity=0;player.userData.jumpForwardVelocity=0;}else if(player.userData.jumpForwardVelocity){const jumpStep=player.userData.jumpForwardVelocity*dt;moveWithCollision(player,-Math.sin(player.rotation.y)*jumpStep,-Math.cos(player.rotation.y)*jumpStep,.48);player.userData.jumpForwardVelocity*=Math.exp(-1.5*dt);}torso.rotation.z=playerMoving?Math.sin(walkPhase)*.025:Math.sin(idlePhase*1.7)*.008;torso.rotation.x=airborne?-.12:(isRunning?.1:0)+Math.sin(idlePhase*2.1)*.012;torso.position.y=1.42+Math.sin(idlePhase*2.1)*.018+(playerMoving?Math.abs(swing)*.018:0);headGroup.rotation.x=airborne?.08:Math.sin(idlePhase*2.1)*.008;headGroup.rotation.y=THREE.MathUtils.damp(headGroup.rotation.y,0,5,dt);}
  // Resolve impacts with separation and momentum, so struck actors move instead of freezing.
  const actors=[];
  for(const t of trafficCars)actors.push({object:t.vehicle,radius:t.vehicle.userData.collisionRadius,mass:t.vehicle.userData.mass,kind:'traffic'});
