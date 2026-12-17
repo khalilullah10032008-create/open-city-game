@@ -596,18 +596,28 @@ characterLoader.load('/models/Remy.fbx',(avatar)=>{
   }
   console.info('Remy rig mapped:',Object.keys(khalilBones));
 
-  // Attach the current weapon to Remy's right hand when available.
+  // Mount the weapon visibly in Remy's right hand. Match the hand by its
+  // normalized Mixamo name so minor FBX naming differences do not break it.
   let handBone=null;
   avatar.traverse(node=>{
-    if(node.isBone&&/mixamorig:?right.?hand|right.?hand/i.test(node.name))handBone=node;
+    if(!node.isBone)return;
+    const n=normalizeBoneName(node.name);
+    if(n==='mixamorigrighthand'||n==='righthand')handBone=node;
   });
+  weaponRoot.visible=true;
+  weaponRoot.scale.setScalar(1.25);
   if(handBone){
     handBone.add(weaponRoot);
-    weaponRoot.position.set(0,0,0);
-    weaponRoot.rotation.set(0,0,0);
+    // Mixamo hand bones are not aligned to the weapon's forward axis.
+    // This offset places the grip in the palm and points the barrel ahead.
+    weaponRoot.position.set(0,-0.025,0.085);
+    weaponRoot.rotation.set(Math.PI/2,0,Math.PI/2);
+    console.info('Weapon attached to Remy hand:',handBone.name);
   }else{
     playerAvatar.add(weaponRoot);
-    weaponRoot.position.set(.34,1.05,-.22);
+    weaponRoot.position.set(.34,1.12,-.30);
+    weaponRoot.rotation.set(0,0,0);
+    console.warn('Remy right-hand bone not found; using visible fallback weapon mount.');
   }
 
   playerMixer=new THREE.AnimationMixer(avatar);
