@@ -452,16 +452,20 @@ const khalilBoneOffsets={};
 function playPlayerAnimation(state){
   playerAnimationState=state;
   if(!playerMixer)return;
-  // Use the supplied Pose clip as the subtle idle base, while keeping the
-  // original walking clip unchanged. Jump and firing are layered procedurally.
-  const action=(state==='walk'||state==='run')?playerActions.walk:(state==='idle'?playerActions.idle:null);
+  // The original imported walking clip is the only mixer-controlled pose.
+  // Idle and jump are handled by the gameplay skeleton layer below so that
+  // the GLB's unrelated Pose clip cannot overwrite those bone rotations.
+  const action=(state==='walk'||state==='run')?playerActions.walk:null;
   if(!action){
-    if(activePlayerAction){activePlayerAction.fadeOut(.08);activePlayerAction=null;}
+    if(activePlayerAction){
+      activePlayerAction.stop();
+      activePlayerAction=null;
+    }
     return;
   }
   action.timeScale=state==='run'?1.45:1;
   if(action===activePlayerAction)return;
-  if(activePlayerAction)activePlayerAction.fadeOut(.12);
+  if(activePlayerAction)activePlayerAction.stop();
   action.reset().fadeIn(.12).play();
   activePlayerAction=action;
 }
@@ -579,11 +583,8 @@ characterLoader.load('/models/CoolMan.glb',(gltf)=>{
     playerMixer=new THREE.AnimationMixer(avatar);
     for(const sourceClip of gltf.animations){
       const name=sourceClip.name.toLowerCase();
-      if(/pose/.test(name)&&!playerActions.idle){
-        playerActions.idle=playerMixer.clipAction(sourceClip.clone());
-        playerActions.idle.setLoop(THREE.LoopRepeat,Infinity);
-        continue;
-      }
+      // Do not bind the GLB's Pose clip: it competes with our controlled
+      // idle and jump poses. Keep the original walking clip as-is.
       if(!/walk|move/.test(name)||playerActions.walk)continue;
       const clip=sourceClip.clone();
       // Preserve the original walk gait; remove only root translation so the
