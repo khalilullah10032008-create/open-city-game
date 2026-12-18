@@ -73,6 +73,9 @@ const heightAt=(x,z)=>{
   const ridge=Math.max(0,1-Math.abs(x+35)/290);
   h+=mountainZone*ridge*(115+18*Math.sin(x*.025)+10*Math.sin(z*.035));
   h+=Math.max(0,Math.min(1,(r-.34)/.35))*((Math.sin(x*.018+z*.012)+Math.sin(z*.026-x*.009))*2.8);
+  // Dedicated rolling hill test zone east of town: smooth, continuous slopes.
+  const hill=Math.exp(-(((x-205)/105)**2+((z-5)/175)**2)*1.25);
+  h+=34*hill;
   return h;
 };
 // One continuous low-poly terrain mesh keeps the world lightweight.
@@ -130,6 +133,41 @@ const heightAt=(x,z)=>{
 {
   const riverCurve=new THREE.CatmullRomCurve3([new THREE.Vector3(-285,1,-430),new THREE.Vector3(-310,1,-300),new THREE.Vector3(-250,1,-180),new THREE.Vector3(-300,1,-45),new THREE.Vector3(-255,1,90),new THREE.Vector3(-330,1,235),new THREE.Vector3(-280,1,420)]);
   const river=new THREE.Mesh(new THREE.TubeGeometry(riverCurve,100,8,8,false),new THREE.MeshStandardMaterial({color:0x287d9b,roughness:.22,metalness:.12}));scene.add(river);
+}
+// Winding graded asphalt test road across the new hill area.
+{
+ const points=[
+  [145,165],[165,135],[185,95],[205,55],[225,15],
+  [220,-25],[195,-65],[175,-105],[195,-145]
+ ];
+ const curve=new THREE.CatmullRomCurve3(points.map(([x,z])=>new THREE.Vector3(x,heightAt(x,z)+.28,z)));
+ const segments=220,halfWidth=5.5,verts=[],uv=[],indices=[];
+ for(let i=0;i<=segments;i++){
+  const t=i/segments,p=curve.getPoint(t),tan=curve.getTangent(t);
+  const side=new THREE.Vector3(-tan.z,0,tan.x).normalize();
+  for(const sign of [-1,1]){
+   const x=p.x+side.x*halfWidth*sign,z=p.z+side.z*halfWidth*sign;
+   verts.push(x,heightAt(x,z)+.34,z);uv.push(sign===-1?0:1,t*24);
+  }
+  if(i<segments){const a=i*2;indices.push(a,a+1,a+2,a+1,a+3,a+2);}
+ }
+ const geo=new THREE.BufferGeometry();
+ geo.setAttribute('position',new THREE.Float32BufferAttribute(verts,3));
+ geo.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
+ geo.setIndex(indices);geo.computeVertexNormals();
+ const road=new THREE.Mesh(geo,new THREE.MeshStandardMaterial({color:0x303438,roughness:.95,side:THREE.DoubleSide}));
+ road.receiveShadow=true;scene.add(road);
+ // Edge lines make the steep bends easy to see while driving.
+ for(const sign of [-1,1]){
+  const edge=[];
+  for(let i=0;i<=segments;i++){
+   const p=curve.getPoint(i/segments),tan=curve.getTangent(i/segments);
+   const side=new THREE.Vector3(-tan.z,0,tan.x).normalize();
+   const x=p.x+side.x*(halfWidth-.25)*sign,z=p.z+side.z*(halfWidth-.25)*sign;
+   edge.push(new THREE.Vector3(x,heightAt(x,z)+.43,z));
+  }
+  scene.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(edge),new THREE.LineBasicMaterial({color:0xe5d9ad})));
+ }
 }
 function makeRoadSurfaceMaterial(baseColor=0x292d30){
   const canvas=document.createElement('canvas');canvas.width=canvas.height=512;
