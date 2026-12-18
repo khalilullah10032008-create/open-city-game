@@ -73,9 +73,9 @@ const heightAt=(x,z)=>{
   const ridge=Math.max(0,1-Math.abs(x+35)/290);
   h+=mountainZone*ridge*(115+18*Math.sin(x*.025)+10*Math.sin(z*.035));
   h+=Math.max(0,Math.min(1,(r-.34)/.35))*((Math.sin(x*.018+z*.012)+Math.sin(z*.026-x*.009))*2.8);
-  // Dedicated rolling hill test zone east of town: smooth, continuous slopes.
-  const hill=Math.exp(-(((x-205)/105)**2+((z-5)/175)**2)*1.25);
-  h+=34*hill;
+  // Clearly defined test mountain: a steep ridge and valley east of town.
+  const hill=Math.exp(-(((x-205)/78)**2+((z-5)/145)**2)*1.45);
+  h+=62*hill;
   return h;
 };
 // One continuous low-poly terrain mesh keeps the world lightweight.
@@ -134,40 +134,46 @@ const heightAt=(x,z)=>{
   const riverCurve=new THREE.CatmullRomCurve3([new THREE.Vector3(-285,1,-430),new THREE.Vector3(-310,1,-300),new THREE.Vector3(-250,1,-180),new THREE.Vector3(-300,1,-45),new THREE.Vector3(-255,1,90),new THREE.Vector3(-330,1,235),new THREE.Vector3(-280,1,420)]);
   const river=new THREE.Mesh(new THREE.TubeGeometry(riverCurve,100,8,8,false),new THREE.MeshStandardMaterial({color:0x287d9b,roughness:.22,metalness:.12}));scene.add(river);
 }
-// Winding graded asphalt test road across the new hill area.
+// Winding test road with deliberately strong uphill, crest and downhill sections.
 {
  const points=[
-  [145,165],[165,135],[185,95],[205,55],[225,15],
-  [220,-25],[195,-65],[175,-105],[195,-145]
+  [140,175],[155,150],[170,125],[185,95],[198,65],
+  [208,40],[220,15],[232,-10],[235,-35],
+  [220,-58],[200,-82],[180,-108],[165,-135],[180,-160]
  ];
- const curve=new THREE.CatmullRomCurve3(points.map(([x,z])=>new THREE.Vector3(x,heightAt(x,z)+.28,z)));
- const segments=220,halfWidth=5.5,verts=[],uv=[],indices=[];
+ const curve=new THREE.CatmullRomCurve3(points.map(([x,z])=>new THREE.Vector3(x,heightAt(x,z)+.42,z)));
+ const segments=260,halfWidth=6,verts=[],uv=[],indices=[];
  for(let i=0;i<=segments;i++){
   const t=i/segments,p=curve.getPoint(t),tan=curve.getTangent(t);
   const side=new THREE.Vector3(-tan.z,0,tan.x).normalize();
   for(const sign of [-1,1]){
    const x=p.x+side.x*halfWidth*sign,z=p.z+side.z*halfWidth*sign;
-   verts.push(x,heightAt(x,z)+.34,z);uv.push(sign===-1?0:1,t*24);
+   verts.push(x,heightAt(x,z)+.5,z);uv.push(sign<0?0:1,t*30);
   }
-  if(i<segments){const a=i*2;indices.push(a,a+1,a+2,a+1,a+3,a+2);}
+  if(i<segments){const k=i*2;indices.push(k,k+2,k+1,k+1,k+2,k+3);}
  }
  const geo=new THREE.BufferGeometry();
  geo.setAttribute('position',new THREE.Float32BufferAttribute(verts,3));
  geo.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
  geo.setIndex(indices);geo.computeVertexNormals();
- const road=new THREE.Mesh(geo,new THREE.MeshStandardMaterial({color:0x303438,roughness:.95,side:THREE.DoubleSide}));
+ const road=new THREE.Mesh(geo,new THREE.MeshStandardMaterial({color:0x292d31,roughness:.96,side:THREE.DoubleSide}));
  road.receiveShadow=true;scene.add(road);
- // Edge lines make the steep bends easy to see while driving.
  for(const sign of [-1,1]){
   const edge=[];
   for(let i=0;i<=segments;i++){
    const p=curve.getPoint(i/segments),tan=curve.getTangent(i/segments);
    const side=new THREE.Vector3(-tan.z,0,tan.x).normalize();
-   const x=p.x+side.x*(halfWidth-.25)*sign,z=p.z+side.z*(halfWidth-.25)*sign;
-   edge.push(new THREE.Vector3(x,heightAt(x,z)+.43,z));
+   const x=p.x+side.x*(halfWidth-.28)*sign,z=p.z+side.z*(halfWidth-.28)*sign;
+   edge.push(new THREE.Vector3(x,heightAt(x,z)+.58,z));
   }
-  scene.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(edge),new THREE.LineBasicMaterial({color:0xe5d9ad})));
+  scene.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(edge),new THREE.LineBasicMaterial({color:0xf1dca0})));
  }
+ const signCanvas=document.createElement('canvas');signCanvas.width=512;signCanvas.height=128;
+ const ctx=signCanvas.getContext('2d');ctx.fillStyle='#183c30';ctx.fillRect(0,0,512,128);
+ ctx.fillStyle='white';ctx.font='bold 40px Arial';ctx.textAlign='center';ctx.fillText('UPHILL / DOWNHILL TEST',256,80);
+ const signTex=new THREE.CanvasTexture(signCanvas);
+ const sign=new THREE.Mesh(new THREE.PlaneGeometry(16,4),new THREE.MeshBasicMaterial({map:signTex,side:THREE.DoubleSide}));
+ sign.position.set(140,heightAt(140,175)+4,181);scene.add(sign);
 }
 function makeRoadSurfaceMaterial(baseColor=0x292d30){
   const canvas=document.createElement('canvas');canvas.width=canvas.height=512;
