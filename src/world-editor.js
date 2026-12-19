@@ -3,7 +3,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { TransformControls } from 'three/addons/controls/TransformControls.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
-const STORAGE_KEY = 'open-city-world-edits-v1';
+const STORAGE_KEY = 'open-city-world-edits-v2';
 const ASSET_DB = 'open-city-editor-assets';
 const ASSET_STORE = 'models';
 
@@ -119,9 +119,11 @@ export function createWorldEditor(scene, camera, renderer, notify = () => {}) {
   }
 
   function assignKeys() {
-    scene.children.forEach((root, index) => {
+    // Object UUIDs stay attached to the same scene objects even if other
+    // objects are added/removed and the scene.children array changes order.
+    scene.children.forEach(root => {
       if (root !== transform.getHelper() && root !== boxHelper && !root.userData.editorKey) {
-        root.userData.editorKey = 'scene-' + index;
+        root.userData.editorKey = 'scene-' + root.uuid;
       }
     });
   }
@@ -192,7 +194,7 @@ export function createWorldEditor(scene, camera, renderer, notify = () => {}) {
   }
 
   function applyData(data) {
-    if (!data || ![1, 2].includes(data.version)) throw new Error('Unsupported world file');
+    if (!data || data.version !== 2) throw new Error('Unsupported world file. Please export a fresh version 2 world file.');
     assignKeys();
     const byKey = new Map(scene.children.map(root => [root.userData.editorKey, root]));
     for (const key of data.deleted || []) {
@@ -312,7 +314,7 @@ export function createWorldEditor(scene, camera, renderer, notify = () => {}) {
     if (!hits.length) { setSelected(null); setStatus('Nothing selected'); return; }
     const root = sceneRoot(hits[0].object);
     if (isSelectable(root)) {
-      if (!root.userData.editorKey) root.userData.editorKey = 'scene-' + scene.children.indexOf(root);
+      if (!root.userData.editorKey) root.userData.editorKey = 'scene-' + root.uuid;
       setSelected(root);
       setStatus('Selected · ' + (root.name || 'Scene object'));
     }
