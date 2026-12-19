@@ -58,31 +58,21 @@ function makeFacadeMaterial(color, repeat=2.5){
   return new THREE.MeshStandardMaterial({color,map:texture,roughness:.94,emissive:color,emissiveIntensity:.22});
 }
 const facade=(color)=>makeFacadeMaterial(color);
-// OPEN CITY island world: a broad playable island surrounded by ocean.
-scene.background=new THREE.Color(0x78a9c4);
-scene.fog=new THREE.Fog(0x9bb9ca,260,1050);
-const ocean=new THREE.Mesh(new THREE.PlaneGeometry(2200,2200),new THREE.MeshStandardMaterial({color:0x245d78,roughness:.32,metalness:.08}));
-ocean.rotation.x=-Math.PI/2;ocean.position.y=-1.35;ocean.receiveShadow=false;scene.add(ocean);
-// Shared island height function is used by terrain, forests and desert props.
+// OPEN CITY: flat mainland-style world, without surrounding ocean or mountain terrain.
+scene.background=new THREE.Color(0x9bb9ca);
+scene.fog=new THREE.Fog(0x9bb9ca,420,1500);
+// Shared flat ground height for roads, buildings, forests and vehicles.
 const islandWidth=1100,islandDepth=900;
 const heightAt=(x,z)=>{
   const nx=x/(islandWidth*.5),nz=z/(islandDepth*.5),r=Math.sqrt(nx*nx+nz*nz);
   const edge=Math.max(0,Math.min(1,(1-r)/.16));
-  let h=-1.4+Math.pow(edge,1.35)*2.1;
   if(Math.abs(x)<275&&Math.abs(z)<275&&!(x>105&&x<310&&z> -190&&z<205))return 0;
-  const mountainZone=Math.max(0,Math.min(1,(-z-190)/230));
-  const ridge=Math.max(0,1-Math.abs(x+35)/290);
-  h+=mountainZone*ridge*(115+18*Math.sin(x*.025)+10*Math.sin(z*.035));
-  h+=Math.max(0,Math.min(1,(r-.34)/.35))*((Math.sin(x*.018+z*.012)+Math.sin(z*.026-x*.009))*2.8);
-  // Clearly defined test mountain: a steep ridge and valley east of town.
-  const hill=Math.exp(-(((x-205)/78)**2+((z-5)/145)**2)*1.45);
-  h+=62*hill;
-  return h;
+  return -1.4+Math.pow(edge,1.35)*1.4;
 };
 // One continuous low-poly terrain mesh keeps the world lightweight.
 {
   const width=islandWidth,depth=islandDepth,cols=140,rows=116,positions=[],colors=[],indices=[];
-  const green=new THREE.Color(0x55794a),deepGreen=new THREE.Color(0x365b3b),sand=new THREE.Color(0xc9a66c),beach=new THREE.Color(0xd9c18b),rock=new THREE.Color(0x777b78),snow=new THREE.Color(0xe8edf0);
+  const green=new THREE.Color(0x55794a),deepGreen=new THREE.Color(0x365b3b),sand=new THREE.Color(0xc9a66c),beach=new THREE.Color(0xd9c18b);
   for(let iz=0;iz<=rows;iz++)for(let ix=0;ix<=cols;ix++){
     const x=(ix/cols-.5)*width,z=(iz/rows-.5)*depth,nx=x/(width*.5),nz=z/(depth*.5),r=Math.sqrt(nx*nx+nz*nz);
     const y=heightAt(x,z);
@@ -90,7 +80,6 @@ const heightAt=(x,z)=>{
     let c=green.clone();
     if(r>.84)c=beach.clone();
     if(x>185&&z>25)c=sand.clone();
-    if(z< -265&&y>35)c=rock.clone().lerp(snow,Math.min(.9,(y-45)/75));
     if(x< -180&&z> -250&&z<250)c=deepGreen.clone();
     const variation=.94+.06*Math.sin(x*.07)*Math.cos(z*.055);
     c.multiplyScalar(variation);colors.push(c.r,c.g,c.b);
@@ -98,15 +87,6 @@ const heightAt=(x,z)=>{
   }
   const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));geo.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));geo.setIndex(indices);geo.computeVertexNormals();
   const terrain=new THREE.Mesh(geo,new THREE.MeshStandardMaterial({vertexColors:true,roughness:1,flatShading:true}));terrain.position.y=-.08;terrain.receiveShadow=true;scene.add(terrain);
-}
-// Snowy mountain peaks and rocky shoulders along the north coast.
-{
-  const rockMat=mat(0x777d7c),snowMat=mat(0xe8edf0),footMat=mat(0x536b54);
-  for(const [x,z,r,h] of [[-220,-355,78,145],[-95,-390,95,185],[55,-360,82,158],[185,-325,68,125],[285,-285,52,95]]){
-    const mountain=new THREE.Mesh(new THREE.ConeGeometry(r,h,7,3),rockMat);mountain.position.set(x,h*.43,z);mountain.rotation.y=.3;mountain.castShadow=true;scene.add(mountain);
-    const cap=new THREE.Mesh(new THREE.ConeGeometry(r*.43,h*.43,7,2),snowMat);cap.position.set(x,h*.77,z);cap.rotation.y=.3;cap.castShadow=true;scene.add(cap);
-    const foot=new THREE.Mesh(new THREE.ConeGeometry(r*1.3,18,8),footMat);foot.position.set(x,7,z);scene.add(foot);
-  }
 }
 // Forest belts: instanced trees keep draw calls low.
 {
