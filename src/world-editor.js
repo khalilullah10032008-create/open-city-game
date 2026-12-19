@@ -3,7 +3,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { TransformControls } from 'three/addons/controls/TransformControls.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
-const STORAGE_KEY = 'open-city-world-edits-v3';
+const STORAGE_KEY = 'open-city-world-edits-v4';
 const ASSET_DB = 'open-city-editor-assets';
 const ASSET_STORE = 'models';
 
