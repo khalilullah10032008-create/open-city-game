@@ -1,0 +1,302 @@
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { TransformControls } from 'three/addons/controls/TransformControls.js';
+
+const STORAGE_KEY = 'open-city-world-edits-v1';
+
+export function createWorldEditor(scene, camera, renderer, notify = () => {}) {
+  const orbit = new OrbitControls(camera, renderer.domElement);
+  orbit.enableDamping = true;
+  orbit.dampingFactor = 0.08;
+  orbit.enabled = false;
+  orbit.target.set(0, 1, 0);
+
+  const transform = new TransformControls(camera, renderer.domElement);
+  transform.setSize(0.9);
+  transform.enabled = false;
+  scene.add(transform.getHelper());
+
+  const raycaster = new THREE.Raycaster();
+  const pointer = new THREE.Vector2();
+  const boxHelper = new THREE.BoxHelper(new THREE.Object3D(), 0xe7b85d);
+  boxHelper.visible = false;
+  scene.add(boxHelper);
+
+  let active = false;
+  let selected = null;
+  const createdObjects = new Map();
+  const ui = document.createElement('div');
+  ui.id = 'world-editor';
+  ui.innerHTML = [
+    '<button id="world-editor-open" type="button">EDIT WORLD <kbd>F2</kbd></button>',
+    '<section class="we-panel" aria-label="World editor">',
+    '<header class="we-header"><div><strong>OPEN CITY</strong><small>WORLD EDITOR</small></div><button id="we-close" type="button" title="Close editor">×</button></header>',
+    '<div class="we-status" id="we-status">Select an object in the world</div>',
+    '<div class="we-section-title">TRANSFORM</div>',
+    '<div class="we-tools"><button data-mode="translate" class="active">Move <kbd>W</kbd></button><button data-mode="rotate">Rotate <kbd>E</kbd></button><button data-mode="scale">Scale <kbd>R</kbd></button></div>',
+    '<label class="we-snap"><input id="we-snap" type="checkbox"> Snap movement / rotation</label>',
+    '<div class="we-section-title">ADD TO WORLD</div>',
+    '<div class="we-tools we-add"><button data-add="building">＋ Building</button><button data-add="road">＋ Road</button><button data-add="tree">＋ Tree</button></div>',
+    '<div class="we-section-title">SELECTED OBJECT</div><div class="we-selected" id="we-selected">Nothing selected</div>',
+    '<div class="we-tools"><button id="we-delete" class="danger" disabled>Delete added object</button></div>',
+    '<div class="we-section-title">WORLD FILE</div><div class="we-actions"><button id="we-save" class="primary">Save changes</button><button id="we-export">Export JSON</button><button id="we-import">Import JSON</button><input id="we-file" type="file" accept=".json,application/json" hidden></div>',
+    '<p class="we-help">Click an object to select it. Drag the gizmo to edit. Right-drag to orbit · Wheel to zoom · F2 to exit.</p>',
+    '</section>'
+  ].join('');
+  document.body.appendChild(ui);
+
+  const $ = selector => ui.querySelector(selector);
+  const status = $('#we-status');
+  const selectedLabel = $('#we-selected');
+  function setStatus(message) { status.textContent = message; }
+
+  function setSelected(object) {
+    selected = object;
+    if (selected) {
+      transform.attach(selected);
+      boxHelper.setFromObject(selected);
+      boxHelper.visible = true;
+      selectedLabel.textContent = selected.name || selected.userData.editorKind || 'Scene object';
+      $('#we-delete').disabled = !selected.userData.editorCreated;
+    } else {
+      transform.detach();
+      boxHelper.visible = false;
+      selectedLabel.textContent = 'Nothing selected';
+      $('#we-delete').disabled = true;
+    }
+  }
+
+  function sceneRoot(object) {
+    let current = object;
+    while (current && current.parent && current.parent !== scene) current = current.parent;
+    return current && current.parent === scene ? current : null;
+  }
+
+  function isSelectable(root) {
+    if (!root || root === transform.getHelper() || root === boxHelper) return false;
+    if (root.userData.editorIgnore || root.isLight || root.isInstancedMesh || root.isLine || root.isLineSegments) return false;
+    if (root.name && /player|pedestrian|traffic|camera|weapon|ocean|terrain|water/i.test(root.name)) return false;
+    const bounds = new THREE.Box3().setFromObject(root);
+    if (bounds.isEmpty()) return false;
+    const size = bounds.getSize(new THREE.Vector3());
+    if (Math.max(size.x, size.y, size.z) > 700) return false;
+    return root.isMesh || root.isGroup;
+  }
+
+  function assignKeys() {
+    scene.children.forEach((root, index) => {
+      if (root !== transform.getHelper() && root !== boxHelper && !root.userData.editorKey) {
+        root.userData.editorKey = 'scene-' + index;
+      }
+    });
+  }
+
+  function serializeTransform(object) {
+    return {
+      key: object.userData.editorKey,
+      position: object.position.toArray(),
+      rotation: [object.rotation.x, object.rotation.y, object.rotation.z],
+      scale: object.scale.toArray()
+    };
+  }
+
+  function makeCreated(kind, position = null, saved = null) {
+    let object;
+    if (kind === 'building') {
+      const w = saved?.size?.[0] ?? 12, h = saved?.size?.[1] ?? 10, d = saved?.size?.[2] ?? 10;
+      object = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshStandardMaterial({ color: saved?.color ?? 0xb9aa91, roughness: 0.88 }));
+      object.position.y = h / 2;
+      object.name = 'Editor Building';
+    } else if (kind === 'road') {
+      const w = saved?.size?.[0] ?? 18, d = saved?.size?.[2] ?? 55;
+      object = new THREE.Mesh(new THREE.PlaneGeometry(w, d), new THREE.MeshStandardMaterial({ color: saved?.color ?? 0x303338, roughness: 0.96, side: THREE.DoubleSide }));
+      object.rotation.x = -Math.PI / 2;
+      object.position.y = 0.08;
+      object.name = 'Editor Road';
+    } else {
+      object = new THREE.Group();
+      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.5, 4, 7), new THREE.MeshStandardMaterial({ color: 0x65472e }));
+      trunk.position.y = 2;
+      const crown = new THREE.Mesh(new THREE.ConeGeometry(2.3, 6, 8), new THREE.MeshStandardMaterial({ color: 0x356b3d }));
+      crown.position.y = 6.5;
+      trunk.castShadow = crown.castShadow = true;
+      object.add(trunk, crown);
+      object.name = 'Editor Tree';
+    }
+    object.userData.editorCreated = true;
+    object.userData.editorKind = kind;
+    object.userData.editorKey = saved?.key || ('created-' + Date.now() + '-' + Math.floor(Math.random() * 100000));
+    if (position) object.position.set(position.x, position.y, position.z);
+    if (saved) {
+      object.position.fromArray(saved.position);
+      object.rotation.set(...saved.rotation);
+      object.scale.fromArray(saved.scale);
+    }
+    scene.add(object);
+    createdObjects.set(object.userData.editorKey, object);
+    return object;
+  }
+
+  function saveData() {
+    assignKeys();
+    const transforms = [];
+    for (const root of scene.children) {
+      if (root.userData.editorCreated || !root.userData.editorKey || root === transform.getHelper() || root === boxHelper) continue;
+      transforms.push(serializeTransform(root));
+    }
+    const created = [...createdObjects.values()].map(object => ({
+      key: object.userData.editorKey,
+      kind: object.userData.editorKind,
+      position: object.position.toArray(),
+      rotation: [object.rotation.x, object.rotation.y, object.rotation.z],
+      scale: object.scale.toArray(),
+      size: object.userData.editorSize || null,
+      color: object.userData.editorColor || null
+    }));
+    return { version: 1, transforms, created };
+  }
+
+  function applyData(data) {
+    if (!data || data.version !== 1) throw new Error('Unsupported world file');
+    assignKeys();
+    const byKey = new Map(scene.children.map(root => [root.userData.editorKey, root]));
+    for (const item of data.transforms || []) {
+      const object = byKey.get(item.key);
+      if (!object || !item.position || !item.rotation || !item.scale) continue;
+      object.position.fromArray(item.position);
+      object.rotation.set(...item.rotation);
+      object.scale.fromArray(item.scale);
+    }
+    for (const object of createdObjects.values()) scene.remove(object);
+    createdObjects.clear();
+    for (const item of data.created || []) makeCreated(item.kind, null, item);
+    setSelected(null);
+    setStatus('World changes loaded');
+  }
+
+  function saveLocal() {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(saveData()));
+      setStatus('Saved in this browser');
+      notify('World editor · Changes saved');
+    } catch (error) { setStatus('Could not save: ' + error.message); }
+  }
+
+  function downloadJson() {
+    const blob = new Blob([JSON.stringify(saveData(), null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'open-city-world.json';
+    link.click();
+    URL.revokeObjectURL(url);
+    setStatus('World JSON exported');
+  }
+
+  function addObject(kind) {
+    const forward = new THREE.Vector3();
+    camera.getWorldDirection(forward);
+    const point = camera.position.clone().addScaledVector(forward, 18);
+    point.y = kind === 'building' ? 5 : 0.1;
+    const object = makeCreated(kind, point);
+    object.userData.editorSize = kind === 'building' ? [12, 10, 10] : kind === 'road' ? [18, 1, 55] : null;
+    object.userData.editorColor = kind === 'building' ? 0xb9aa91 : kind === 'road' ? 0x303338 : null;
+    setSelected(object);
+    setStatus('Added ' + kind + ' · use Move to position it');
+  }
+
+  function pick(event) {
+    if (!active || transform.dragging || event.button !== 0) return;
+    const rect = renderer.domElement.getBoundingClientRect();
+    pointer.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+    pointer.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+    raycaster.setFromCamera(pointer, camera);
+    const roots = scene.children.filter(isSelectable);
+    const hits = raycaster.intersectObjects(roots, true);
+    if (!hits.length) { setSelected(null); setStatus('Nothing selected'); return; }
+    const root = sceneRoot(hits[0].object);
+    if (isSelectable(root)) {
+      if (!root.userData.editorKey) root.userData.editorKey = 'scene-' + scene.children.indexOf(root);
+      setSelected(root);
+      setStatus('Selected · ' + (root.name || 'Scene object'));
+    }
+  }
+
+  function setMode(mode) {
+    transform.setMode(mode);
+    ui.querySelectorAll('[data-mode]').forEach(button => button.classList.toggle('active', button.dataset.mode === mode));
+  }
+
+  function toggle(force = !active) {
+    active = force;
+    ui.classList.toggle('active', active);
+    orbit.enabled = active;
+    transform.enabled = active;
+    if (active) {
+      assignKeys();
+      orbit.target.copy(selected ? selected.position : new THREE.Vector3(0, 1, 0));
+      orbit.update();
+      setStatus('Editor active · click a building, road, tree or prop');
+      notify('World editor enabled · F2 to return to game');
+    } else {
+      setSelected(null);
+      notify('Returned to game');
+    }
+  }
+
+  transform.addEventListener('dragging-changed', event => { orbit.enabled = active && !event.value; });
+  transform.addEventListener('change', () => { if (selected) boxHelper.setFromObject(selected); });
+  $('#world-editor-open').addEventListener('click', () => toggle(true));
+  $('#we-close').addEventListener('click', () => toggle(false));
+  ui.querySelectorAll('[data-mode]').forEach(button => button.addEventListener('click', () => setMode(button.dataset.mode)));
+  ui.querySelectorAll('[data-add]').forEach(button => button.addEventListener('click', () => addObject(button.dataset.add)));
+  $('#we-snap').addEventListener('change', event => {
+    const enabled = event.target.checked;
+    transform.setTranslationSnap(enabled ? 1 : null);
+    transform.setRotationSnap(enabled ? THREE.MathUtils.degToRad(15) : null);
+    transform.setScaleSnap(enabled ? 0.25 : null);
+  });
+  $('#we-delete').addEventListener('click', () => {
+    if (!selected?.userData.editorCreated) return;
+    scene.remove(selected);
+    createdObjects.delete(selected.userData.editorKey);
+    setSelected(null);
+    setStatus('Added object deleted');
+  });
+  $('#we-save').addEventListener('click', saveLocal);
+  $('#we-export').addEventListener('click', downloadJson);
+  $('#we-import').addEventListener('click', () => $('#we-file').click());
+  $('#we-file').addEventListener('change', async event => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    try { applyData(JSON.parse(await file.text())); notify('World file imported'); }
+    catch (error) { setStatus('Import failed: ' + error.message); }
+    event.target.value = '';
+  });
+  renderer.domElement.addEventListener('click', pick);
+  addEventListener('keydown', event => {
+    if (event.code === 'F2') { event.preventDefault(); toggle(); return; }
+    if (!active || event.target instanceof HTMLInputElement) return;
+    if (event.code === 'KeyW') setMode('translate');
+    if (event.code === 'KeyE') setMode('rotate');
+    if (event.code === 'KeyR') setMode('scale');
+    if (event.code === 'Escape') toggle(false);
+  });
+
+  try {
+    const saved = localStorage.getItem(STORAGE_KEY);
+    if (saved) applyData(JSON.parse(saved));
+  } catch (error) { console.warn('OPEN CITY world editor: saved changes could not be loaded', error); }
+
+  return {
+    get isActive() { return active; },
+    update() { if (active) { orbit.update(); if (selected) boxHelper.setFromObject(selected); } },
+    toggle,
+    dispose() {
+      renderer.domElement.removeEventListener('click', pick);
+      transform.dispose();
+      orbit.dispose();
+      ui.remove();
+    }
+  };
+}
