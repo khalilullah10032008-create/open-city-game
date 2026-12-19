@@ -211,38 +211,46 @@ function circleHitsBox(x,z,radius,b){
   const px=THREE.MathUtils.clamp(x,b.minX,b.maxX),pz=THREE.MathUtils.clamp(z,b.minZ,b.maxZ);
   return (x-px)*(x-px)+(z-pz)*(z-pz)<radius*radius;
 }
-function carFootprintHitsBox(object,b){
-  // Oriented chassis rectangle tested with SAT against each static AABB.
-  // Local -Z is the front of every vehicle in this project.
+function carCompoundHitsBox(object,b){
+  // Compound, rounded vehicle collider: central body, four tyre zones,
+  // side-door rails and front/rear bumper contact zones. All points rotate
+  // with the vehicle, rather than using one oversized rectangular box.
   const yaw=object.rotation.y,c=Math.cos(yaw),sn=Math.sin(yaw);
-  const halfX=1.34,halfZ=2.34,corners=[];
-  for(const [lx,lz] of [[-halfX,-halfZ],[halfX,-halfZ],[halfX,halfZ],[-halfX,halfZ]]){
-    corners.push({x:object.position.x+lx*c+lz*sn,z:object.position.z-lx*sn+lz*c});
-  }
-  const axes=[[1,0],[0,1],[c,-sn],[sn,c]];
-  for(const [ax,az] of axes){
-    let minA=Infinity,maxA=-Infinity,minB=Infinity,maxB=-Infinity;
-    for(const p of corners){const d=p.x*ax+p.z*az;minA=Math.min(minA,d);maxA=Math.max(maxA,d);}
-    for(const [x,z] of [[b.minX,b.minZ],[b.maxX,b.minZ],[b.maxX,b.maxZ],[b.minX,b.maxZ]]){
-      const d=x*ax+z*az;minB=Math.min(minB,d);maxB=Math.max(maxB,d);
-    }
-    if(maxA<=minB||maxB<=minA)return false;
-  }
-  return true;
+  const circles=[];
+  const add=(lx,lz,r)=>circles.push({
+    x:object.position.x+lx*c+lz*sn,
+    z:object.position.z-lx*sn+lz*c,
+    r
+  });
+  // Main lower chassis and curved body perimeter.
+  add(0,0,1.02);
+  add(0,-1.05,.83);add(0,1.05,.83);
+  add(-.72,-.72,.48);add(.72,-.72,.48);
+  add(-.72,.72,.48);add(.72,.72,.48);
+  // Individual tyre collision lobes.
+  for(const x of [-1.02,1.02])for(const z of [-1.42,1.42])add(x,z,.43);
+  // Side doors / sills.
+  for(const x of [-1.08,1.08])for(const z of [-.75,0,.75])add(x,z,.27);
+  // Front and rear bumper segments, including both corners.
+  for(const x of [-.78,0,.78]){add(x,-2.12,.32);add(x,2.12,.32);}
+  return circles.some(p=>circleHitsBox(p.x,p.z,p.r,b));
 }
 function collidesAt(x,z,radius,object=null){
-  const carShape=!!object&&radius>1;
-  return solidColliders.some(b=>carShape?carFootprintHitsBox({position:{x,z},rotation:object.rotation},b):circleHitsBox(x,z,radius,b));
+  if(object&&radius>1){
+    const testObject={position:{x,z},rotation:object.rotation};
+    return solidColliders.some(b=>carCompoundHitsBox(testObject,b));
+  }
+  return solidColliders.some(b=>circleHitsBox(x,z,radius,b));
 }
-function moveWithCollision(object,dx,dz,radius){
+function moveWithCollision(object,dx,dz,radius,collisionObject=null){
   // Small substeps plus an oriented multi-corner vehicle footprint prevent tunnelling.
   const distance=Math.hypot(dx,dz),steps=Math.max(1,Math.ceil(distance/.22));
   const sx=dx/steps,sz=dz/steps;
   for(let i=0;i<steps;i++){
     const nx=object.position.x+sx,nz=object.position.z+sz;
-    if(!collidesAt(nx,object.position.z,radius,object))object.position.x=nx;
-    if(!collidesAt(object.position.x,nz,radius,object))object.position.z=nz;
-    if(collidesAt(object.position.x+sx,object.position.z+sz,radius,object))break;
+    if(!collidesAt(nx,object.position.z,radius,collisionObject))object.position.x=nx;
+    if(!collidesAt(object.position.x,nz,radius,collisionObject))object.position.z=nz;
+    if(collidesAt(object.position.x+sx,object.position.z+sz,radius,collisionObject))break;
   }
 }
 function box(w,h,d,material,x,y,z,shadow=true){const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),material);m.position.set(x,y,z);m.castShadow=shadow;m.receiveShadow=true;scene.add(m);return m;}
