@@ -63,12 +63,7 @@ scene.background=new THREE.Color(0x9bb9ca);
 scene.fog=new THREE.Fog(0x9bb9ca,420,1500);
 // Shared flat ground height for roads, buildings, forests and vehicles.
 const islandWidth=1100,islandDepth=900;
-const heightAt=(x,z)=>{
-  const nx=x/(islandWidth*.5),nz=z/(islandDepth*.5),r=Math.sqrt(nx*nx+nz*nz);
-  const edge=Math.max(0,Math.min(1,(1-r)/.16));
-  if(Math.abs(x)<275&&Math.abs(z)<275&&!(x>105&&x<310&&z> -190&&z<205))return 0;
-  return -1.4+Math.pow(edge,1.35)*1.4;
-};
+const heightAt=()=>0; // Flat, continuous ground: no mountain or coastal elevation.
 // One continuous low-poly terrain mesh keeps the world lightweight.
 {
   const width=islandWidth,depth=islandDepth,cols=140,rows=116,positions=[],colors=[],indices=[];
@@ -103,58 +98,10 @@ const heightAt=(x,z)=>{
   }
   trunks.count=n;leaves.count=n;scene.add(trunks,leaves);
 }
-// Desert dunes and sandstone mesas on the eastern side of the island.
-{
-  const duneMat=mat(0xc5a16a),cliffMat=mat(0x956b48);
-  for(let i=0;i<18;i++){const x=235+Math.random()*260,z=70+Math.random()*300,y=heightAt(x,z);
-    const dune=new THREE.Mesh(new THREE.SphereGeometry(1,10,7),duneMat);dune.scale.set(18+Math.random()*28,3+Math.random()*5,12+Math.random()*20);dune.position.set(x,y+1,z);dune.rotation.y=Math.random()*Math.PI;scene.add(dune);}
-  for(const [x,z,scale] of [[430,250,1],[350,345,.8],[475,120,.7]]){const mesa=new THREE.Mesh(new THREE.CylinderGeometry(20*scale,31*scale,32*scale,6),cliffMat);mesa.position.set(x,heightAt(x,z)+16*scale,z);scene.add(mesa);}
-}
 // A winding blue river through the forest and into the sea.
 {
   const riverCurve=new THREE.CatmullRomCurve3([new THREE.Vector3(-285,1,-430),new THREE.Vector3(-310,1,-300),new THREE.Vector3(-250,1,-180),new THREE.Vector3(-300,1,-45),new THREE.Vector3(-255,1,90),new THREE.Vector3(-330,1,235),new THREE.Vector3(-280,1,420)]);
   const river=new THREE.Mesh(new THREE.TubeGeometry(riverCurve,100,8,8,false),new THREE.MeshStandardMaterial({color:0x287d9b,roughness:.22,metalness:.12}));scene.add(river);
-}
-// Winding test road with deliberately strong uphill, crest and downhill sections.
-{
- const points=[
-  [140,175],[155,150],[170,125],[185,95],[198,65],
-  [208,40],[220,15],[232,-10],[235,-35],
-  [220,-58],[200,-82],[180,-108],[165,-135],[180,-160]
- ];
- const curve=new THREE.CatmullRomCurve3(points.map(([x,z])=>new THREE.Vector3(x,heightAt(x,z)+.42,z)));
- const segments=260,halfWidth=6,verts=[],uv=[],indices=[];
- for(let i=0;i<=segments;i++){
-  const t=i/segments,p=curve.getPoint(t),tan=curve.getTangent(t);
-  const side=new THREE.Vector3(-tan.z,0,tan.x).normalize();
-  for(const sign of [-1,1]){
-   const x=p.x+side.x*halfWidth*sign,z=p.z+side.z*halfWidth*sign;
-   verts.push(x,heightAt(x,z)+.5,z);uv.push(sign<0?0:1,t*30);
-  }
-  if(i<segments){const k=i*2;indices.push(k,k+2,k+1,k+1,k+2,k+3);}
- }
- const geo=new THREE.BufferGeometry();
- geo.setAttribute('position',new THREE.Float32BufferAttribute(verts,3));
- geo.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
- geo.setIndex(indices);geo.computeVertexNormals();
- const road=new THREE.Mesh(geo,new THREE.MeshStandardMaterial({color:0x292d31,roughness:.96,side:THREE.DoubleSide}));
- road.receiveShadow=true;scene.add(road);
- for(const sign of [-1,1]){
-  const edge=[];
-  for(let i=0;i<=segments;i++){
-   const p=curve.getPoint(i/segments),tan=curve.getTangent(i/segments);
-   const side=new THREE.Vector3(-tan.z,0,tan.x).normalize();
-   const x=p.x+side.x*(halfWidth-.28)*sign,z=p.z+side.z*(halfWidth-.28)*sign;
-   edge.push(new THREE.Vector3(x,heightAt(x,z)+.58,z));
-  }
-  scene.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(edge),new THREE.LineBasicMaterial({color:0xf1dca0})));
- }
- const signCanvas=document.createElement('canvas');signCanvas.width=512;signCanvas.height=128;
- const ctx=signCanvas.getContext('2d');ctx.fillStyle='#183c30';ctx.fillRect(0,0,512,128);
- ctx.fillStyle='white';ctx.font='bold 40px Arial';ctx.textAlign='center';ctx.fillText('UPHILL / DOWNHILL TEST',256,80);
- const signTex=new THREE.CanvasTexture(signCanvas);
- const sign=new THREE.Mesh(new THREE.PlaneGeometry(16,4),new THREE.MeshBasicMaterial({map:signTex,side:THREE.DoubleSide}));
- sign.position.set(140,heightAt(140,175)+4,181);scene.add(sign);
 }
 function makeRoadSurfaceMaterial(baseColor=0x292d30){
   const canvas=document.createElement('canvas');canvas.width=canvas.height=512;
@@ -351,6 +298,7 @@ for(let i=-4;i<=4;i++){
   }
 }
 const rng=(a,b)=>a+Math.random()*(b-a);
+const lotRandom=(x,z,salt=0)=>{const v=Math.sin(x*127.1+z*311.7+salt*74.7)*43758.5453;return v-Math.floor(v);};
 // Rotate each ordinary building so its architectural front faces a different street direction.
 function orientedDetailMatrix(x,y,z,cx,cz,angle){
   const dx=x-cx,dz=z-cz,c=Math.cos(angle),sn=Math.sin(angle);
@@ -367,10 +315,10 @@ for(let x=-4;x<=4;x++)for(let z=-4;z<=4;z++){
   if(!(x===0&&z===0)&&keepBuilding){
     // Place each building in the middle of its city block, safely between roads.
     const isPakistaniHouse=x===-1&&z===0;
-    const bx=x*30+15+rng(-1.2,1.2),bz=z*30+15+rng(-1.2,1.2),w=isPakistaniHouse?13:rng(10,13),d=isPakistaniHouse?12:rng(10,13),h=isPakistaniHouse?10.5:rng(8,29);
+    const bx=x*30+15+(lotRandom(x,z,1)-.5)*1.4,bz=z*30+15+(lotRandom(x,z,2)-.5)*1.4,w=isPakistaniHouse?13:10+lotRandom(x,z,3)*3,d=isPakistaniHouse?12:10+lotRandom(x,z,4)*3,h=isPakistaniHouse?10.5:8+lotRandom(x,z,5)*21;
     const frontAngle=([0,Math.PI/2,Math.PI,-Math.PI/2])[(((x*17+z*31)%4)+4)%4];
     const isMainShop=x===1&&z===0;
-    const facadeMaterial=isMainShop?facade(0xc47d55):buildingMats[Math.floor(Math.random()*buildingMats.length)];
+    const facadeMaterial=isMainShop?facade(0xc47d55):buildingMats[Math.floor(lotRandom(x,z,6)*buildingMats.length)];
     if(isMainShop){
       mainShop={x:bx,z:bz,w,d,h};
       shopEntrances.push({x:bx,z:bz+d/2+1.25});
