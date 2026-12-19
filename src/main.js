@@ -207,18 +207,42 @@ const roadMat=makeRoadSurfaceMaterial(),sidewalkMat=makeConcreteMaterial(), line
 const solidColliders=[];
 const cameraBlockers=[];
 function addCollider(x,z,halfX,halfZ){solidColliders.push({minX:x-halfX,maxX:x+halfX,minZ:z-halfZ,maxZ:z+halfZ});}
-function collidesAt(x,z,radius){
-  return solidColliders.some(b=>x+radius>b.minX&&x-radius<b.maxX&&z+radius>b.minZ&&z-radius<b.maxZ);
+function circleHitsBox(x,z,radius,b){
+  const px=THREE.MathUtils.clamp(x,b.minX,b.maxX),pz=THREE.MathUtils.clamp(z,b.minZ,b.maxZ);
+  return (x-px)*(x-px)+(z-pz)*(z-pz)<radius*radius;
+}
+function carFootprintHitsBox(object,b){
+  // Oriented chassis rectangle tested with SAT against each static AABB.
+  // Local -Z is the front of every vehicle in this project.
+  const yaw=object.rotation.y,c=Math.cos(yaw),sn=Math.sin(yaw);
+  const halfX=1.34,halfZ=2.34,corners=[];
+  for(const [lx,lz] of [[-halfX,-halfZ],[halfX,-halfZ],[halfX,halfZ],[-halfX,halfZ]]){
+    corners.push({x:object.position.x+lx*c+lz*sn,z:object.position.z-lx*sn+lz*c});
+  }
+  const axes=[[1,0],[0,1],[c,-sn],[sn,c]];
+  for(const [ax,az] of axes){
+    let minA=Infinity,maxA=-Infinity,minB=Infinity,maxB=-Infinity;
+    for(const p of corners){const d=p.x*ax+p.z*az;minA=Math.min(minA,d);maxA=Math.max(maxA,d);}
+    for(const [x,z] of [[b.minX,b.minZ],[b.maxX,b.minZ],[b.maxX,b.maxZ],[b.minX,b.maxZ]]){
+      const d=x*ax+z*az;minB=Math.min(minB,d);maxB=Math.max(maxB,d);
+    }
+    if(maxA<=minB||maxB<=minA)return false;
+  }
+  return true;
+}
+function collidesAt(x,z,radius,object=null){
+  const carShape=!!object&&radius>1;
+  return solidColliders.some(b=>carShape?carFootprintHitsBox({position:{x,z},rotation:object.rotation},b):circleHitsBox(x,z,radius,b));
 }
 function moveWithCollision(object,dx,dz,radius){
-  // Substep fast movement so cars cannot tunnel through buildings or terrain.
-  const distance=Math.hypot(dx,dz),steps=Math.max(1,Math.ceil(distance/.35));
+  // Small substeps plus an oriented multi-corner vehicle footprint prevent tunnelling.
+  const distance=Math.hypot(dx,dz),steps=Math.max(1,Math.ceil(distance/.22));
   const sx=dx/steps,sz=dz/steps;
   for(let i=0;i<steps;i++){
     const nx=object.position.x+sx,nz=object.position.z+sz;
-    if(!collidesAt(nx,object.position.z,radius))object.position.x=nx;
-    if(!collidesAt(object.position.x,nz,radius))object.position.z=nz;
-    if(collidesAt(object.position.x+sx,object.position.z+sz,radius))break;
+    if(!collidesAt(nx,object.position.z,radius,object))object.position.x=nx;
+    if(!collidesAt(object.position.x,nz,radius,object))object.position.z=nz;
+    if(collidesAt(object.position.x+sx,object.position.z+sz,radius,object))break;
   }
 }
 function box(w,h,d,material,x,y,z,shadow=true){const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),material);m.position.set(x,y,z);m.castShadow=shadow;m.receiveShadow=true;scene.add(m);return m;}
@@ -1516,7 +1540,7 @@ function animate(){requestAnimationFrame(animate);const dt=Math.min(clock.getDel
   const steer=(keys.KeyA?1:0)-(keys.KeyD?1:0),factor=THREE.MathUtils.clamp(Math.abs(v.speed)/5,0,1),limit=THREE.MathUtils.lerp(.2,.62,factor);
   o.rotation.y+=steer*limit*(v.speed>=0?1:-1)*dt*(1.5+factor*1.5);
   for(const w of v.wheels){if(w.front)w.pivot.rotation.y=steer*limit;(w.rollPivot||w.pivot).rotation[w.rollAxis||'x']-=v.speed*dt/.42;}
-  const bx=o.position.x,bz=o.position.z;moveWithCollision(o,-Math.sin(o.rotation.y)*v.speed*dt,-Math.cos(o.rotation.y)*v.speed*dt,1.35);
+  const bx=o.position.x,bz=o.position.z;moveWithCollision(o,-Math.sin(o.rotation.y)*v.speed*dt,-Math.cos(o.rotation.y)*v.speed*dt,1.35,o);
   if(o.position.x===bx&&o.position.z===bz)v.speed=0;
   // Chassis sits above the terrain; pitch follows the axle-to-axle road gradient.
   const roadY=heightAt(o.position.x,o.position.z)+.52;
