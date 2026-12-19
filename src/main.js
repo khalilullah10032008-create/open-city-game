@@ -243,15 +243,23 @@ function collidesAt(x,z,radius,object=null){
   return solidColliders.some(b=>circleHitsBox(x,z,radius,b));
 }
 function moveWithCollision(object,dx,dz,radius,collisionObject=null){
-  // Small substeps plus an oriented multi-corner vehicle footprint prevent tunnelling.
-  const distance=Math.hypot(dx,dz),steps=Math.max(1,Math.ceil(distance/.22));
+  // Continuous substeps with a compound car shape or rounded player shape.
+  const distance=Math.hypot(dx,dz),steps=Math.max(1,Math.ceil(distance/.12));
   const sx=dx/steps,sz=dz/steps;
+  let blocked=false;
   for(let i=0;i<steps;i++){
     const nx=object.position.x+sx,nz=object.position.z+sz;
-    if(!collidesAt(nx,object.position.z,radius,collisionObject))object.position.x=nx;
-    if(!collidesAt(object.position.x,nz,radius,collisionObject))object.position.z=nz;
-    if(collidesAt(object.position.x+sx,object.position.z+sz,radius,collisionObject))break;
+    if(!collidesAt(nx,nz,radius,collisionObject)){
+      object.position.x=nx;object.position.z=nz;
+    }else{
+      blocked=true;
+      // Slide along a wall when only one movement axis is clear.
+      if(!collidesAt(nx,object.position.z,radius,collisionObject))object.position.x=nx;
+      else if(!collidesAt(object.position.x,nz,radius,collisionObject))object.position.z=nz;
+      else break;
+    }
   }
+  return blocked;
 }
 function box(w,h,d,material,x,y,z,shadow=true){const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),material);m.position.set(x,y,z);m.castShadow=shadow;m.receiveShadow=true;scene.add(m);return m;}
 // City blocks and broad intersecting roads
@@ -558,6 +566,22 @@ for(let x=-4;x<=4;x+=2)for(let z=-4;z<=4;z+=2)for(const side of [-1]){
   const trunk=new THREE.Mesh(new THREE.CylinderGeometry(.18,.25,2.4,7),mat(0x59452f));trunk.position.set(tx,1.2,tz);trunk.castShadow=true;scene.add(trunk);
   const crown=new THREE.Mesh(new THREE.SphereGeometry(1.65,9,7),mat(0x416b4c));crown.position.set(tx,3.1,tz);crown.castShadow=true;scene.add(crown);addCollider(tx,tz,.62,.62);
 }
+// Register every actual solid building/wall mesh as a world-space collider.
+// The previous hand-written collider list missed decorative and rotated building pieces.
+for(const blocker of cameraBlockers){
+  blocker.updateWorldMatrix(true,false);
+  const bounds=new THREE.Box3().setFromObject(blocker);
+  if(!bounds.isEmpty()){
+    solidColliders.push({
+      minX:bounds.min.x,maxX:bounds.max.x,
+      minZ:bounds.min.z,maxZ:bounds.max.z,
+      minY:bounds.min.y,maxY:bounds.max.y,
+      source:blocker
+    });
+  }
+}
+console.info('Static compound collision meshes registered:',cameraBlockers.length,
+             'total collision regions:',solidColliders.length);
 // Player character: layered outfit, face details and articulated limbs
 const player=new THREE.Group();scene.add(player);
 const skin=mat(0xb87955),shirt=mat(0x253b50),jacket=mat(0x344f62),pants=mat(0x202832),shoe=mat(0x111820),hair=mat(0x211b19),white=mat(0xf1eee5),iris=mat(0x354b60);
@@ -1548,8 +1572,8 @@ function animate(){requestAnimationFrame(animate);const dt=Math.min(clock.getDel
   const steer=(keys.KeyA?1:0)-(keys.KeyD?1:0),factor=THREE.MathUtils.clamp(Math.abs(v.speed)/5,0,1),limit=THREE.MathUtils.lerp(.2,.62,factor);
   o.rotation.y+=steer*limit*(v.speed>=0?1:-1)*dt*(1.5+factor*1.5);
   for(const w of v.wheels){if(w.front)w.pivot.rotation.y=steer*limit;(w.rollPivot||w.pivot).rotation[w.rollAxis||'x']-=v.speed*dt/.42;}
-  const bx=o.position.x,bz=o.position.z;moveWithCollision(o,-Math.sin(o.rotation.y)*v.speed*dt,-Math.cos(o.rotation.y)*v.speed*dt,1.35,o);
-  if(o.position.x===bx&&o.position.z===bz)v.speed=0;
+  const bx=o.position.x,bz=o.position.z;const carBlocked=moveWithCollision(o,-Math.sin(o.rotation.y)*v.speed*dt,-Math.cos(o.rotation.y)*v.speed*dt,1.35,o);
+  if(carBlocked|| (o.position.x===bx&&o.position.z===bz))v.speed=0;
   // Chassis sits above the terrain; pitch follows the axle-to-axle road gradient.
   const roadY=heightAt(o.position.x,o.position.z)+.52;
   const newFrontY=heightAt(o.position.x+fx*2,o.position.z+fz*2);
