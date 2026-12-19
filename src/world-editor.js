@@ -3,7 +3,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { TransformControls } from 'three/addons/controls/TransformControls.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
-const STORAGE_KEY = 'open-city-world-edits-v2';
+const STORAGE_KEY = 'open-city-world-edits-v3';
 const ASSET_DB = 'open-city-editor-assets';
 const ASSET_STORE = 'models';
 
@@ -119,11 +119,11 @@ export function createWorldEditor(scene, camera, renderer, notify = () => {}) {
   }
 
   function assignKeys() {
-    // Object UUIDs stay attached to the same scene objects even if other
-    // objects are added/removed and the scene.children array changes order.
-    scene.children.forEach(root => {
-      if (root !== transform.getHelper() && root !== boxHelper && !root.userData.editorKey) {
-        root.userData.editorKey = 'scene-' + root.uuid;
+    // Assign original scene roots a stable load-order key once, before editing.
+    // Do not recalculate these after a deletion or scene.children index shifts.
+    scene.children.forEach((root, index) => {
+      if (root !== transform.getHelper() && root !== boxHelper && !root.userData.editorKey && !root.userData.editorCreated) {
+        root.userData.editorKey = 'scene-' + index;
       }
     });
   }
@@ -355,11 +355,28 @@ export function createWorldEditor(scene, camera, renderer, notify = () => {}) {
     transform.setScaleSnap(enabled ? 0.25 : null);
   });
   $('#we-delete').addEventListener('click', () => {
-    if (!selected?.userData.editorCreated) return;
-    scene.remove(selected);
-    createdObjects.delete(selected.userData.editorKey);
-    setSelected(null);
-    setStatus('Added object deleted');
+    if (!selected) {
+      setStatus('Select an object first');
+      return;
+    }
+    const object = selected;
+    const key = object.userData.editorKey;
+    if (!key) {
+      setStatus('Cannot delete: object has no editor ID');
+      return;
+    }
+    if (object.userData.editorCreated) {
+      createdObjects.delete(key);
+    } else {
+      deletedKeys.add(key);
+    }
+    transform.detach();
+    boxHelper.visible = false;
+    scene.remove(object);
+    selected = null;
+    selectedLabel.textContent = 'Nothing selected';
+    $('#we-delete').disabled = true;
+    setStatus('Object deleted · click Save changes to keep it');
   });
   $('#we-save').addEventListener('click', saveLocal);
   $('#we-export').addEventListener('click', downloadJson);
