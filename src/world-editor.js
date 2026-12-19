@@ -1,8 +1,40 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { TransformControls } from 'three/addons/controls/TransformControls.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 const STORAGE_KEY = 'open-city-world-edits-v1';
+const ASSET_DB = 'open-city-editor-assets';
+const ASSET_STORE = 'models';
+
+function openAssetDB() {
+  return new Promise((resolve, reject) => {
+    const request = indexedDB.open(ASSET_DB, 1);
+    request.onupgradeneeded = () => request.result.createObjectStore(ASSET_STORE);
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+}
+async function storeAsset(key, blob) {
+  const db = await openAssetDB();
+  await new Promise((resolve, reject) => {
+    const tx = db.transaction(ASSET_STORE, 'readwrite');
+    tx.objectStore(ASSET_STORE).put(blob, key);
+    tx.oncomplete = resolve;
+    tx.onerror = () => reject(tx.error);
+  });
+  db.close();
+}
+async function readAsset(key) {
+  const db = await openAssetDB();
+  const blob = await new Promise((resolve, reject) => {
+    const request = db.transaction(ASSET_STORE).objectStore(ASSET_STORE).get(key);
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+  db.close();
+  return blob;
+}
 
 export function createWorldEditor(scene, camera, renderer, notify = () => {}) {
   const orbit = new OrbitControls(camera, renderer.domElement);
@@ -25,6 +57,8 @@ export function createWorldEditor(scene, camera, renderer, notify = () => {}) {
   let active = false;
   let selected = null;
   const createdObjects = new Map();
+  const deletedKeys = new Set();
+  const gltfLoader = new GLTFLoader();
   const ui = document.createElement('div');
   ui.id = 'world-editor';
   ui.innerHTML = [
@@ -38,7 +72,8 @@ export function createWorldEditor(scene, camera, renderer, notify = () => {}) {
     '<div class="we-section-title">ADD TO WORLD</div>',
     '<div class="we-tools we-add"><button data-add="building">＋ Building</button><button data-add="road">＋ Road</button><button data-add="tree">＋ Tree</button></div>',
     '<div class="we-section-title">SELECTED OBJECT</div><div class="we-selected" id="we-selected">Nothing selected</div>',
-    '<div class="we-tools"><button id="we-delete" class="danger" disabled>Delete added object</button></div>',
+    '<div class="we-tools"><button id="we-delete" class="danger" disabled>Delete selected object</button></div>',
+    '<div class="we-section-title">UPLOAD MODEL</div><div class="we-actions"><button id="we-upload" class="primary">Upload 3D model (.glb)</button><input id="we-upload-file" type="file" accept=".glb,model/gltf-binary" hidden></div><p class="we-help">Upload a GLB model from your PC. Uploaded models are saved in this browser.</p>',
     '<div class="we-section-title">WORLD FILE</div><div class="we-actions"><button id="we-save" class="primary">Save changes</button><button id="we-export">Export JSON</button><button id="we-import">Import JSON</button><input id="we-file" type="file" accept=".json,application/json" hidden></div>',
     '<p class="we-help">Click an object to select it. Drag the gizmo to edit. Right-drag to orbit · Wheel to zoom · F2 to exit.</p>',
     '</section>'
@@ -57,7 +92,7 @@ export function createWorldEditor(scene, camera, renderer, notify = () => {}) {
       boxHelper.setFromObject(selected);
       boxHelper.visible = true;
       selectedLabel.textContent = selected.name || selected.userData.editorKind || 'Scene object';
-      $('#we-delete').disabled = !selected.userData.editorCreated;
+      $('#we-delete').disabled = false;
     } else {
       transform.detach();
       boxHelper.visible = false;
@@ -153,13 +188,18 @@ export function createWorldEditor(scene, camera, renderer, notify = () => {}) {
       size: object.userData.editorSize || null,
       color: object.userData.editorColor || null
     }));
-    return { version: 1, transforms, created };
+    return { version: 2, transforms, created, deleted: [...deletedKeys] };
   }
 
   function applyData(data) {
-    if (!data || data.version !== 1) throw new Error('Unsupported world file');
+    if (!data || ![1, 2].includes(data.version)) throw new Error('Unsupported world file');
     assignKeys();
     const byKey = new Map(scene.children.map(root => [root.userData.editorKey, root]));
+    for (const key of data.deleted || []) {
+      const object = byKey.get(key);
+      if (object) scene.remove(object);
+      deletedKeys.add(key);
+    }
     for (const item of data.transforms || []) {
       const object = byKey.get(item.key);
       if (!object || !item.position || !item.rotation || !item.scale) continue;
@@ -169,9 +209,37 @@ export function createWorldEditor(scene, camera, renderer, notify = () => {}) {
     }
     for (const object of createdObjects.values()) scene.remove(object);
     createdObjects.clear();
-    for (const item of data.created || []) makeCreated(item.kind, null, item);
+    for (const item of data.created || []) {
+      if (item.kind === 'uploaded') continue;
+      makeCreated(item.kind, null, item);
+    }
+    loadSavedUploads(data.created || []);
     setSelected(null);
     setStatus('World changes loaded');
+  }
+
+  async function loadSavedUploads(items) {
+    for (const item of items) {
+      if (item.kind !== 'uploaded' || !item.assetId || createdObjects.has(item.key)) continue;
+      try {
+        const blob = await readAsset(item.assetId);
+        if (!blob) continue;
+        const buffer = await blob.arrayBuffer();
+        gltfLoader.parse(buffer, '', gltf => {
+          const object = gltf.scene;
+          object.name = item.name || 'Uploaded model';
+          object.userData.editorCreated = true;
+          object.userData.editorKind = 'uploaded';
+          object.userData.editorKey = item.key;
+          object.userData.editorAssetId = item.assetId;
+          object.position.fromArray(item.position);
+          object.rotation.set(...item.rotation);
+          object.scale.fromArray(item.scale);
+          scene.add(object);
+          createdObjects.set(item.key, object);
+        }, error => console.warn('Could not reload uploaded model', error));
+      } catch (error) { console.warn('Could not read saved model', error); }
+    }
   }
 
   function saveLocal() {
@@ -191,6 +259,34 @@ export function createWorldEditor(scene, camera, renderer, notify = () => {}) {
     link.click();
     URL.revokeObjectURL(url);
     setStatus('World JSON exported');
+  }
+
+  async function uploadModel(file) {
+    if (!file || !file.name.toLowerCase().endsWith('.glb')) {
+      setStatus('Please choose a .glb 3D model file');
+      return;
+    }
+    setStatus('Loading ' + file.name + '…');
+    try {
+      const assetId = 'upload-' + Date.now() + '-' + Math.floor(Math.random() * 100000);
+      await storeAsset(assetId, file);
+      const buffer = await file.arrayBuffer();
+      gltfLoader.parse(buffer, '', gltf => {
+        const object = gltf.scene;
+        object.name = file.name.replace(/\\.glb$/i, '');
+        object.userData.editorCreated = true;
+        object.userData.editorKind = 'uploaded';
+        object.userData.editorAssetId = assetId;
+        object.userData.editorKey = assetId;
+        object.position.copy(camera.position).add(new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion).multiplyScalar(12));
+        object.position.y = 0;
+        scene.add(object);
+        createdObjects.set(assetId, object);
+        setSelected(object);
+        setStatus('Model uploaded · Move, rotate or scale it');
+        notify('3D model uploaded');
+      }, error => { setStatus('Could not load GLB: ' + (error?.message || 'invalid model')); console.error(error); });
+    } catch (error) { setStatus('Upload failed: ' + error.message); }
   }
 
   function addObject(kind) {
