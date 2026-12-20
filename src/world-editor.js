@@ -56,6 +56,8 @@ export function createWorldEditor(scene, camera, renderer, notify = () => {}) {
 
   let active = false;
   let selected = null;
+  let sculptEnabled = false;
+  let sculptDirection = 1;
   const createdObjects = new Map();
   const deletedKeys = new Set();
   const gltfLoader = new GLTFLoader();
@@ -72,8 +74,11 @@ export function createWorldEditor(scene, camera, renderer, notify = () => {}) {
     '<div class="we-section-title">TRANSFORM</div>',
     '<div class="we-tools"><button data-mode="translate" class="active">Move <kbd>W</kbd></button><button data-mode="rotate">Rotate <kbd>E</kbd></button><button data-mode="scale">Scale <kbd>R</kbd></button></div>',
     '<label class="we-snap"><input id="we-snap" type="checkbox"> Snap movement / rotation</label>',
-    '<div class="we-section-title">ADD TO WORLD</div>',
-    '<div class="we-tools we-add"><button data-add="building">＋ Building</button><button data-add="road">＋ Road</button><button data-add="tree">＋ Tree</button></div>',
+    '<div class="we-section-title">CREATE OBJECT</div>',
+    '<div class="we-tools we-add"><button data-add="box">＋ Cube</button><button data-add="sphere">＋ Sphere</button><button data-add="cylinder">＋ Cylinder</button><button data-add="cone">＋ Cone</button><button data-add="building">＋ Building</button><button data-add="road">＋ Road</button><button data-add="tree">＋ Tree</button><button data-add="terrain">＋ Terrain</button></div>',
+    '<div class="we-section-title">MATERIAL</div><div class="we-material"><label>Colour<input id="we-color" type="color" value="#b9aa91" disabled></label><label>Roughness<input id="we-roughness" type="range" min="0" max="1" step="0.01" value="0.8" disabled></label><label>Metalness<input id="we-metalness" type="range" min="0" max="1" step="0.01" value="0" disabled></label></div>',
+    '<div class="we-section-title">PHYSICS / COLLISION</div><label class="we-snap"><input id="we-collision" type="checkbox" disabled> Solid collision</label>',
+    '<div class="we-section-title">TERRAIN SCULPT</div><div class="we-tools"><button id="we-sculpt" disabled>Enable brush</button><button id="we-raise" class="active">Raise</button><button id="we-lower">Lower</button></div><label class="we-range">Brush size <input id="we-brush-size" type="range" min="2" max="20" value="7"></label><label class="we-range">Strength <input id="we-brush-strength" type="range" min="0.1" max="3" step="0.1" value="0.8"></label>',
     '<div class="we-section-title">SELECTED OBJECT</div><div class="we-selected" id="we-selected">Nothing selected</div>',
     '<div class="we-inspector" id="we-inspector">',
     '<label>Name<input id="we-name" type="text" disabled></label>',
@@ -95,13 +100,31 @@ export function createWorldEditor(scene, camera, renderer, notify = () => {}) {
   const hierarchy = $('#we-hierarchy');
   function setStatus(message) { status.textContent = message; }
 
+  function firstMesh(object) {
+    if (!object) return null;
+    if (object.isMesh) return object;
+    let found = null;
+    object.traverse(child => { if (!found && child.isMesh) found = child; });
+    return found;
+  }
+
   function syncInspector() {
     const enabled = !!selected;
     $('#we-name').disabled = !enabled;
     $('#we-focus').disabled = !enabled;
+    const mesh = firstMesh(selected);
+    $('#we-color').disabled = !mesh;
+    $('#we-roughness').disabled = !mesh;
+    $('#we-metalness').disabled = !mesh;
+    $('#we-collision').disabled = !enabled;
+    $('#we-sculpt').disabled = !selected?.userData.editorTerrain;
     ui.querySelectorAll('.we-inspector [data-vector]').forEach(input => { input.disabled = !enabled; });
     if (!selected) return;
     $('#we-name').value = selected.name || selected.userData.editorKind || 'Scene object';
+    const mesh = firstMesh(selected);
+    if (mesh?.material?.color) $('#we-color').value = '#' + mesh.material.color.getHexString();
+    if (mesh?.material) { $('#we-roughness').value = mesh.material.roughness ?? 0.8; $('#we-metalness').value = mesh.material.metalness ?? 0; }
+    $('#we-collision').checked = !!selected.userData.editorCollision;
     const values = {
       position: selected.position.toArray(),
       rotation: [selected.rotation.x, selected.rotation.y, selected.rotation.z].map(v => THREE.MathUtils.radToDeg(v)),
@@ -205,11 +228,20 @@ export function createWorldEditor(scene, camera, renderer, notify = () => {}) {
 
   function makeCreated(kind, position = null, saved = null) {
     let object;
-    if (kind === 'building') {
-      const w = saved?.size?.[0] ?? 12, h = saved?.size?.[1] ?? 10, d = saved?.size?.[2] ?? 10;
+    if (kind === 'box' || kind === 'building') {
+      const w = saved?.size?.[0] ?? (kind === 'building' ? 12 : 3), h = saved?.size?.[1] ?? (kind === 'building' ? 10 : 3), d = saved?.size?.[2] ?? (kind === 'building' ? 10 : 3);
       object = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshStandardMaterial({ color: saved?.color ?? 0xb9aa91, roughness: 0.88 }));
       object.position.y = h / 2;
-      object.name = 'Editor Building';
+      object.name = kind === 'building' ? 'Editor Building' : 'Cube';
+    } else if (kind === 'sphere') {
+      object = new THREE.Mesh(new THREE.SphereGeometry(1.5, 24, 16), new THREE.MeshStandardMaterial({ color: saved?.color ?? 0x6d9eb7, roughness: 0.55 })); object.position.y = 1.5; object.name = 'Sphere';
+    } else if (kind === 'cylinder') {
+      object = new THREE.Mesh(new THREE.CylinderGeometry(1.3, 1.3, 3, 24), new THREE.MeshStandardMaterial({ color: saved?.color ?? 0xc18b55, roughness: 0.7 })); object.position.y = 1.5; object.name = 'Cylinder';
+    } else if (kind === 'cone') {
+      object = new THREE.Mesh(new THREE.ConeGeometry(1.5, 3, 24), new THREE.MeshStandardMaterial({ color: saved?.color ?? 0x8da86c, roughness: 0.7 })); object.position.y = 1.5; object.name = 'Cone';
+    } else if (kind === 'terrain') {
+      const geometry = new THREE.PlaneGeometry(60, 60, 48, 48); geometry.rotateX(-Math.PI / 2);
+      object = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ color: saved?.color ?? 0x71865a, roughness: 1, side: THREE.DoubleSide })); object.name = 'Sculptable Terrain'; object.userData.editorTerrain = true;
     } else if (kind === 'road') {
       const w = saved?.size?.[0] ?? 18, d = saved?.size?.[2] ?? 55;
       object = new THREE.Mesh(new THREE.PlaneGeometry(w, d), new THREE.MeshStandardMaterial({ color: saved?.color ?? 0x303338, roughness: 0.96, side: THREE.DoubleSide }));
@@ -228,9 +260,13 @@ export function createWorldEditor(scene, camera, renderer, notify = () => {}) {
     }
     object.userData.editorCreated = true;
     object.userData.editorKind = kind;
+    object.userData.editorCollision = saved?.collision ?? (kind !== 'road' && kind !== 'terrain');
+    object.userData.editorTerrain = kind === 'terrain';
     object.userData.editorKey = saved?.key || ('created-' + Date.now() + '-' + Math.floor(Math.random() * 100000));
     if (position) object.position.set(position.x, position.y, position.z);
     if (saved) {
+      const mesh = firstMesh(object);
+      if (mesh?.material && saved.color != null) { mesh.material.color.setHex(saved.color); mesh.material.roughness = saved.roughness ?? mesh.material.roughness; mesh.material.metalness = saved.metalness ?? mesh.material.metalness; }
       object.position.fromArray(saved.position);
       object.rotation.set(...saved.rotation);
       object.scale.fromArray(saved.scale);
@@ -254,7 +290,10 @@ export function createWorldEditor(scene, camera, renderer, notify = () => {}) {
       rotation: [object.rotation.x, object.rotation.y, object.rotation.z],
       scale: object.scale.toArray(),
       size: object.userData.editorSize || null,
-      color: object.userData.editorColor || null,
+      color: firstMesh(object)?.material?.color?.getHex() ?? object.userData.editorColor ?? null,
+      roughness: firstMesh(object)?.material?.roughness ?? 0.8,
+      metalness: firstMesh(object)?.material?.metalness ?? 0,
+      collision: !!object.userData.editorCollision,
       assetId: object.userData.editorAssetId || null,
       name: object.name || ''
     }));
