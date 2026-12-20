@@ -171,6 +171,7 @@ function collidesAt(x,z,radius,object=null){
   }
   return solidColliders.some(b=>circleHitsBox(x,z,radius,b));
 }
+let playerBlockDiagnosticShown=false;
 function moveWithCollision(object,dx,dz,radius,collisionObject=null){
   // Continuous movement checks the live, deformed triangle terrain.
   const steps=Math.max(1,Math.ceil(Math.hypot(dx,dz)/.12)),sx=dx/steps,sz=dz/steps;
@@ -189,6 +190,13 @@ function moveWithCollision(object,dx,dz,radius,collisionObject=null){
       else if(Math.abs(zY-currentY)<=maxTerrainStep&&!collidesAt(object.position.x,nz,radius,collisionObject))object.position.z=nz;
       else break;
     }
+  }
+  if(object===player&&blocked&&!playerBlockDiagnosticShown){
+    playerBlockDiagnosticShown=true;
+    const px=object.position.x,pz=object.position.z;
+    const nearby=solidColliders.filter(b=>px>=b.minX-radius-.2&&px<=b.maxX+radius+.2&&pz>=b.minZ-radius-.2&&pz<=b.maxZ+radius+.2)
+      .map(b=>({minX:b.minX,maxX:b.maxX,minZ:b.minZ,maxZ:b.maxZ,minY:b.minY,maxY:b.maxY,source:b.source?.name||b.source?.type||'manual'}));
+    console.warn('OPEN CITY PLAYER BLOCK DIAGNOSTIC',{position:{x:px,y:object.position.y,z:pz},attempt:{dx,dz},terrainHere:terrainHeight(px,pz),terrainAhead:terrainHeight(px+dx,pz+dz),nearbyColliders:nearby});
   }
   return blocked;
 }
