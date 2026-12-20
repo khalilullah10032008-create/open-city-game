@@ -521,22 +521,8 @@ for(let x=-4;x<=4;x+=2)for(let z=-4;z<=4;z+=2)for(const side of [-1]){
   const crown=new THREE.Mesh(new THREE.SphereGeometry(1.65,9,7),mat(0x416b4c));crown.position.set(tx,3.1,tz);crown.castShadow=true;scene.add(crown);addCollider(tx,tz,.62,.62);
 }
 // Keep the original hand-placed city colliders. Do not auto-register every camera blocker as a solid collider.
-// Register every actual solid building/wall mesh as a world-space collider.
-// The previous hand-written collider list missed decorative and rotated building pieces.
-for(const blocker of cameraBlockers){
-  blocker.updateWorldMatrix(true,false);
-  const bounds=new THREE.Box3().setFromObject(blocker);
-  if(!bounds.isEmpty()){
-    solidColliders.push({
-      minX:bounds.min.x,maxX:bounds.max.x,
-      minZ:bounds.min.z,maxZ:bounds.max.z,
-      minY:bounds.min.y,maxY:bounds.max.y,
-      source:blocker
-    });
-  }
-}
-console.info('Static compound collision meshes registered:',cameraBlockers.length,
-             'total collision regions:',solidColliders.length);
+// Camera blockers are for camera occlusion only. Solid gameplay colliders are the deliberately sized addCollider() shapes above; do not turn every decorative wall/door mesh into an extra overlapping player blocker.
+console.info('Gameplay collision regions:',solidColliders.length,'camera-only meshes:',cameraBlockers.length);
 // Player character: layered outfit, face details and articulated limbs
 const player=new THREE.Group();scene.add(player);
 const skin=mat(0xb87955),shirt=mat(0x253b50),jacket=mat(0x344f62),pants=mat(0x202832),shoe=mat(0x111820),hair=mat(0x211b19),white=mat(0xf1eee5),iris=mat(0x354b60);
