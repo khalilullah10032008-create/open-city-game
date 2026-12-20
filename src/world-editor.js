@@ -66,13 +66,22 @@ export function createWorldEditor(scene, camera, renderer, notify = () => {}) {
     '<section class="we-panel" aria-label="World editor">',
     '<header class="we-header"><div><strong>OPEN CITY</strong><small>WORLD EDITOR</small></div><button id="we-close" type="button" title="Close editor">×</button></header>',
     '<div class="we-status" id="we-status">Select an object in the world</div>',
+    '<div class="we-section-title">SCENE HIERARCHY</div>',
+    '<input id="we-search" class="we-search" type="search" placeholder="Search scene objects…">',
+    '<div id="we-hierarchy" class="we-hierarchy"><div class="we-empty">Loading scene objects…</div></div>',
     '<div class="we-section-title">TRANSFORM</div>',
     '<div class="we-tools"><button data-mode="translate" class="active">Move <kbd>W</kbd></button><button data-mode="rotate">Rotate <kbd>E</kbd></button><button data-mode="scale">Scale <kbd>R</kbd></button></div>',
     '<label class="we-snap"><input id="we-snap" type="checkbox"> Snap movement / rotation</label>',
     '<div class="we-section-title">ADD TO WORLD</div>',
     '<div class="we-tools we-add"><button data-add="building">＋ Building</button><button data-add="road">＋ Road</button><button data-add="tree">＋ Tree</button></div>',
     '<div class="we-section-title">SELECTED OBJECT</div><div class="we-selected" id="we-selected">Nothing selected</div>',
-    '<div class="we-tools"><button id="we-delete" class="danger" disabled>Delete selected object</button></div>',
+    '<div class="we-inspector" id="we-inspector">',
+    '<label>Name<input id="we-name" type="text" disabled></label>',
+    '<div class="we-vector-title">POSITION</div><div class="we-vector"><label>X<input data-vector="position" data-axis="0" type="number" step="0.1" disabled></label><label>Y<input data-vector="position" data-axis="1" type="number" step="0.1" disabled></label><label>Z<input data-vector="position" data-axis="2" type="number" step="0.1" disabled></label></div>',
+    '<div class="we-vector-title">ROTATION · DEGREES</div><div class="we-vector"><label>X<input data-vector="rotation" data-axis="0" type="number" step="1" disabled></label><label>Y<input data-vector="rotation" data-axis="1" type="number" step="1" disabled></label><label>Z<input data-vector="rotation" data-axis="2" type="number" step="1" disabled></label></div>',
+    '<div class="we-vector-title">SCALE</div><div class="we-vector"><label>X<input data-vector="scale" data-axis="0" type="number" step="0.1" disabled></label><label>Y<input data-vector="scale" data-axis="1" type="number" step="0.1" disabled></label><label>Z<input data-vector="scale" data-axis="2" type="number" step="0.1" disabled></label></div>',
+    '</div>',
+    '<div class="we-tools"><button id="we-focus" disabled>Focus</button><button id="we-delete" class="danger" disabled>Delete selected object</button></div>',
     '<div class="we-section-title">UPLOAD MODEL</div><div class="we-actions"><button id="we-upload" class="primary">Upload 3D model (.glb)</button><input id="we-upload-file" type="file" accept=".glb,model/gltf-binary" hidden></div><p class="we-help">Upload a GLB model from your PC. Uploaded models are saved in this browser.</p>',
     '<div class="we-section-title">WORLD FILE</div><div class="we-actions"><button id="we-save" class="primary">Save changes</button><button id="we-export">Export JSON</button><button id="we-import">Import JSON</button><input id="we-file" type="file" accept=".json,application/json" hidden></div>',
     '<p class="we-help">Click an object to select it. Drag the gizmo to edit. Right-drag to orbit · Wheel to zoom · F2 to exit.</p>',
@@ -83,7 +92,62 @@ export function createWorldEditor(scene, camera, renderer, notify = () => {}) {
   const $ = selector => ui.querySelector(selector);
   const status = $('#we-status');
   const selectedLabel = $('#we-selected');
+  const hierarchy = $('#we-hierarchy');
   function setStatus(message) { status.textContent = message; }
+
+  function syncInspector() {
+    const enabled = !!selected;
+    $('#we-name').disabled = !enabled;
+    $('#we-focus').disabled = !enabled;
+    ui.querySelectorAll('.we-inspector [data-vector]').forEach(input => { input.disabled = !enabled; });
+    if (!selected) return;
+    $('#we-name').value = selected.name || selected.userData.editorKind || 'Scene object';
+    const values = {
+      position: selected.position.toArray(),
+      rotation: [selected.rotation.x, selected.rotation.y, selected.rotation.z].map(v => THREE.MathUtils.radToDeg(v)),
+      scale: selected.scale.toArray()
+    };
+    ui.querySelectorAll('.we-inspector [data-vector]').forEach(input => {
+      if (document.activeElement !== input) input.value = Number(values[input.dataset.vector][Number(input.dataset.axis)]).toFixed(2);
+    });
+  }
+
+  function refreshHierarchy() {
+    if (!hierarchy) return;
+    const query = ($('#we-search')?.value || '').trim().toLowerCase();
+    const roots = scene.children.filter(isSelectable);
+    hierarchy.replaceChildren();
+    let shown = 0;
+    for (const root of roots) {
+      const name = root.name || root.userData.editorKind || 'Scene object';
+      if (query && !name.toLowerCase().includes(query)) continue;
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'we-tree-item' + (root === selected ? ' selected' : '');
+      button.textContent = name;
+      button.title = name;
+      button.addEventListener('click', () => {
+        if (!root.userData.editorKey) root.userData.editorKey = 'scene-' + root.uuid;
+        setSelected(root);
+        setStatus('Selected · ' + name);
+        orbit.target.copy(root.position);
+      });
+      hierarchy.appendChild(button);
+      shown++;
+      if (shown >= 160) break;
+    }
+    if (!shown) {
+      const empty = document.createElement('div');
+      empty.className = 'we-empty';
+      empty.textContent = query ? 'No matching objects' : 'No editable objects found';
+      hierarchy.appendChild(empty);
+    } else if (roots.length > shown && !query) {
+      const note = document.createElement('div');
+      note.className = 'we-empty';
+      note.textContent = 'Showing first ' + shown + ' objects · use search to find more';
+      hierarchy.appendChild(note);
+    }
+  }
 
   function setSelected(object) {
     selected = object;
@@ -99,6 +163,8 @@ export function createWorldEditor(scene, camera, renderer, notify = () => {}) {
       selectedLabel.textContent = 'Nothing selected';
       $('#we-delete').disabled = true;
     }
+    syncInspector();
+    refreshHierarchy();
   }
 
   function sceneRoot(object) {
@@ -188,7 +254,9 @@ export function createWorldEditor(scene, camera, renderer, notify = () => {}) {
       rotation: [object.rotation.x, object.rotation.y, object.rotation.z],
       scale: object.scale.toArray(),
       size: object.userData.editorSize || null,
-      color: object.userData.editorColor || null
+      color: object.userData.editorColor || null,
+      assetId: object.userData.editorAssetId || null,
+      name: object.name || ''
     }));
     return { version: 2, transforms, created, deleted: [...deletedKeys] };
   }
@@ -285,6 +353,7 @@ export function createWorldEditor(scene, camera, renderer, notify = () => {}) {
         scene.add(object);
         createdObjects.set(assetId, object);
         setSelected(object);
+        refreshHierarchy();
         setStatus('Model uploaded · Move, rotate or scale it');
         notify('3D model uploaded');
       }, error => { setStatus('Could not load GLB: ' + (error?.message || 'invalid model')); console.error(error); });
@@ -334,7 +403,8 @@ export function createWorldEditor(scene, camera, renderer, notify = () => {}) {
       assignKeys();
       orbit.target.copy(selected ? selected.position : new THREE.Vector3(0, 1, 0));
       orbit.update();
-      setStatus('Editor active · click a building, road, tree or prop');
+      refreshHierarchy();
+      setStatus('Editor active · select an object from the scene hierarchy or viewport');
       notify('World editor enabled · F2 to return to game');
     } else {
       setSelected(null);
@@ -343,9 +413,40 @@ export function createWorldEditor(scene, camera, renderer, notify = () => {}) {
   }
 
   transform.addEventListener('dragging-changed', event => { orbit.enabled = active && !event.value; });
-  transform.addEventListener('change', () => { if (selected) boxHelper.setFromObject(selected); });
+  transform.addEventListener('change', () => { if (selected) { boxHelper.setFromObject(selected); syncInspector(); } });
   $('#world-editor-open').addEventListener('click', () => toggle(true));
   $('#we-close').addEventListener('click', () => toggle(false));
+  $('#we-search').addEventListener('input', refreshHierarchy);
+  $('#we-name').addEventListener('change', event => {
+    if (!selected) return;
+    selected.name = event.target.value.trim() || 'Scene object';
+    selectedLabel.textContent = selected.name;
+    refreshHierarchy();
+    setStatus('Object renamed');
+  });
+  ui.querySelectorAll('.we-inspector [data-vector]').forEach(input => input.addEventListener('change', () => {
+    if (!selected) return;
+    const vector = input.dataset.vector;
+    const axis = Number(input.dataset.axis);
+    const value = Number(input.value);
+    if (!Number.isFinite(value)) { syncInspector(); return; }
+    if (vector === 'position') selected.position.setComponent(axis, value);
+    else if (vector === 'rotation') selected.rotation.setComponent(axis, THREE.MathUtils.degToRad(value));
+    else selected.scale.setComponent(axis, Math.max(0.001, value));
+    boxHelper.setFromObject(selected);
+    syncInspector();
+    setStatus('Transform updated');
+  }));
+  $('#we-focus').addEventListener('click', () => {
+    if (!selected) return;
+    orbit.target.copy(selected.position);
+    const direction = camera.position.clone().sub(selected.position);
+    if (direction.lengthSq() < 0.01) direction.set(0, 0.5, 1);
+    direction.normalize();
+    camera.position.copy(selected.position).addScaledVector(direction, 18);
+    orbit.update();
+    setStatus('Focused on ' + (selected.name || 'object'));
+  });
   ui.querySelectorAll('[data-mode]').forEach(button => button.addEventListener('click', () => setMode(button.dataset.mode)));
   ui.querySelectorAll('[data-add]').forEach(button => button.addEventListener('click', () => addObject(button.dataset.add)));
   $('#we-snap').addEventListener('change', event => {
@@ -405,7 +506,7 @@ export function createWorldEditor(scene, camera, renderer, notify = () => {}) {
 
   return {
     get isActive() { return active; },
-    update() { if (active) { orbit.update(); if (selected) boxHelper.setFromObject(selected); } },
+    update() { if (active) { orbit.update(); if (selected) { boxHelper.setFromObject(selected); syncInspector(); } } },
     toggle,
     dispose() {
       renderer.domElement.removeEventListener('click', pick);
