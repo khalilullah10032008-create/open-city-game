@@ -971,7 +971,7 @@ buildWeapon(weaponIndex);
 
 let walkPhase=0,idlePhase=0,playerMoving=false;
 // Player's parked car
-const car=new THREE.Group();scene.add(car);car.position.set(4,0,4);
+const car=new THREE.Group();car.name='COMPACT CAR';scene.add(car);car.position.set(-6,heightAt(-6,8),8);
 const bodyMat=mat(0x9b302b,.4),dark=mat(0x171c21,.55),rubber=mat(0x101214);
 const chassis=new THREE.Mesh(new THREE.BoxGeometry(2.2,.65,4.2),bodyMat);chassis.position.y=.85;chassis.castShadow=true;car.add(chassis);
 const cabin=new THREE.Mesh(new THREE.BoxGeometry(1.75,.78,2.05),glassMat);cabin.position.set(0,1.52,-.2);cabin.castShadow=true;car.add(cabin);
@@ -1407,7 +1407,7 @@ function syncEditorColliders(){
 addEventListener('keydown',e=>{if(worldEditor.isActive)return;if(e.code==='Space'){e.preventDefault();if(!driving&&!insideShop&&player.position.y<=heightAt(player.position.x,player.position.z)+0.001){player.userData.jumpVelocity=9.5;player.userData.jumpForwardVelocity=5.0;notify('Jump!');}}keys[e.code]=true;if(e.code==='KeyV'){firstPerson=!firstPerson;notify(firstPerson?'FIRST-PERSON CAMERA':'THIRD-PERSON CAMERA');}if(e.code==='KeyE'){if(insideShop){insideShop=false;if(activeShopEntrance)player.position.set(activeShopEntrance.x,0,activeShopEntrance.z+1.4);activeShopEntrance=null;notify('You left the shop');}else if(!driving&&shopEntrances.some(shop=>Math.hypot(player.position.x-shop.x,player.position.z-shop.z)<3.2)){activeShopEntrance=shopEntrances[0];insideShop=true;player.position.set(mainShop.x,0,mainShop.z+mainShop.d/2-2.0);player.rotation.y=Math.PI;notify('Welcome to the shop · Explore inside');}else if(!driving){const nearest=vehicles.map(v=>({v,d:player.position.distanceTo(v.object.position)})).sort((a,b)=>a.d-b.d)[0];if(nearest&&nearest.d<5.5){activeVehicle=nearest.v;driving=true;firstPerson=false;camYaw=0;camPitch=.24;cameraSafeDistance=0;notify('Entered '+activeVehicle.name+' · Press E to exit');}}else if(driving&&activeVehicle){const v=activeVehicle;driving=false;activeVehicle=null;player.position.copy(v.object.position).add(new THREE.Vector3(2,0,0));notify('You left the vehicle');}}});
 addEventListener('keyup',e=>{if(!worldEditor.isActive)keys[e.code]=false;});
 assetLoader.load('/models/v12-goblin-compatible.glb',(gltf)=>{
- const goblin=new THREE.Group();goblin.position.set(4,heightAt(4,8),8);scene.add(goblin); // Spawn on the open road, clear of nearby tree/building colliders.
+ const goblin=new THREE.Group();goblin.name='V12 GOBLIN';goblin.position.set(7,heightAt(7,8),8);scene.add(goblin); // Spawn on the open road, clear of nearby tree/building colliders.
  const model=gltf.scene;
  // Remove the GLB's oversized baked shadow plane before measuring the car.
  const allNodes=[];model.traverse(node=>allNodes.push(node));
@@ -1513,8 +1513,9 @@ function placeCameraWithCollision(target,desired,dt){
 function animate(){requestAnimationFrame(animate);const dt=Math.min(clock.getDelta(),.04);
   // Keep only the editable terrain, player and lights in the starter map.
   // Editor-added objects are retained when explicitly created by the user.
+  const keepSceneObjects=new Set([player,terrain,car,...vehicles.map(vehicle=>vehicle.object)]);
   for(const object of [...scene.children]){
-    if(object===player||object===terrain||object.isLight||object.userData?.editorObject||object.userData?.editorTerrain)continue;
+    if(keepSceneObjects.has(object)||object.isLight||object.userData?.editorObject||object.userData?.editorTerrain)continue;
     scene.remove(object);
   }
   syncEditorColliders();if(worldEditor.isActive){worldEditor.update(dt);renderer.render(scene,camera);return;}
