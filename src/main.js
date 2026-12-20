@@ -10,9 +10,18 @@ let worldEditor = null;
 scene.background = new THREE.Color(0x9bb9ca);
 scene.fog = new THREE.Fog(0x9bb9ca, 75, 260);
 const camera = new THREE.PerspectiveCamera(65, innerWidth / innerHeight, 0.1, 500);
-const renderer = new THREE.WebGLRenderer({ antialias: true });
+// Keep WebGL startup lightweight: MSAA is disabled and the drawing buffer
+// is capped to the actual display size to reduce GPU memory pressure.
+const renderer = new THREE.WebGLRenderer({
+  antialias: false,
+  alpha: false,
+  depth: true,
+  stencil: false,
+  powerPreference: 'high-performance',
+  failIfMajorPerformanceCaveat: false
+});
 renderer.setSize(innerWidth, innerHeight);
-renderer.setPixelRatio(Math.min(devicePixelRatio, 1.15));
+renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 1));
 renderer.shadowMap.enabled = false; // Disable expensive real-time shadows for smoother gameplay
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
