@@ -918,14 +918,20 @@ export function createWorldEditor(scene, camera, renderer, notify = () => {}) {
         const label = String(object.name || object.userData.editorKind || '').toLowerCase();
         if (/road|sidewalk|pavement|ground|floor|marking|lane|terrain/.test(label) || dimensions.y < 0.32) continue;
         const custom = object.userData.editorCollider;
+        const center = box.getCenter(new THREE.Vector3());
         if (custom) {
-          const center = box.getCenter(new THREE.Vector3());
           const localOffset = new THREE.Vector3(custom.x || 0, 0, custom.z || 0).multiply(object.scale).applyEuler(object.rotation);
           center.add(localOffset);
-          const width = Math.max(.1, custom.width || box.max.x - box.min.x);
-          const depth = Math.max(.1, custom.depth || box.max.z - box.min.z);
-          bounds.push({ minX: center.x - width / 2, maxX: center.x + width / 2, minZ: center.z - depth / 2, maxZ: center.z + depth / 2, shape: 'box' });
-        } else bounds.push({ minX: box.min.x, maxX: box.max.x, minZ: box.min.z, maxZ: box.max.z, shape: 'box' });
+        }
+        const width = Math.max(.1, custom?.width || box.max.x - box.min.x);
+        const depth = Math.max(.1, custom?.depth || box.max.z - box.min.z);
+        // Give round built-in editor primitives a round footprint by default.
+        // Users can still choose Box, Sphere, Capsule, or Mesh bounds in the inspector.
+        const kind = object.userData.editorKind;
+        const shape = object.userData.editorColliderShape || 'box';
+        const resolvedShape = shape === 'box' && !custom && ['sphere','cylinder','cone','tree'].includes(kind) ? 'sphere' : shape;
+        const collider = { minX: center.x - width / 2, maxX: center.x + width / 2, minZ: center.z - depth / 2, maxZ: center.z + depth / 2, shape: resolvedShape, centerX: center.x, centerZ: center.z, radius: Math.max(width, depth) / 2, halfLength: Math.max(0, (Math.max(width, depth) - Math.min(width, depth)) / 2), yaw: object.rotation.y };
+        bounds.push(collider);
       }
       return bounds;
     },
