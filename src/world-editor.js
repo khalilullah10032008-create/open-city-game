@@ -358,6 +358,7 @@ export function createWorldEditor(scene, camera, renderer, notify = () => {}) {
     }
     loadSavedUploads(data.created || []);
     setSelected(null);
+    refreshHierarchy(); refreshAssetBrowser();
     setStatus('World changes loaded');
   }
 
@@ -534,6 +535,7 @@ export function createWorldEditor(scene, camera, renderer, notify = () => {}) {
     raycaster.setFromCamera(pointer, camera);
     const hit = raycaster.intersectObject(selected, false)[0];
     if (!hit) return false;
+    historyMark();
     const geometry = selected.geometry;
     if (terrainPaintMode) { paintTerrain(hit.uv); return true; }
     const position = geometry.attributes.position;
@@ -601,6 +603,7 @@ export function createWorldEditor(scene, camera, renderer, notify = () => {}) {
   $('#world-editor-open').addEventListener('click', () => toggle(true));
   $('#we-close').addEventListener('click', () => toggle(false));
   $('#we-search').addEventListener('input', refreshHierarchy);
+  ['#we-color', '#we-roughness', '#we-metalness'].forEach(selector => $(selector).addEventListener('pointerdown', historyMark));
   $('#we-color').addEventListener('input', event => { getActiveMaterial()?.material?.color?.set(event.target.value); });
   $('#we-material-slot').addEventListener('change', event => { activeMaterialIndex = Number(event.target.value) || 0; syncInspector(); });
   $('#we-roughness').addEventListener('input', event => { const material = getActiveMaterial()?.material; if (material && 'roughness' in material) material.roughness = Number(event.target.value); });
