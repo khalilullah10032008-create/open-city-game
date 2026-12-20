@@ -322,6 +322,7 @@ export function createWorldEditor(scene, camera, renderer, notify = () => {}) {
       assetId: object.userData.editorAssetId || null,
       textureId: object.userData.editorTextureId || null,
       terrainVertices: object.userData.editorTerrain ? Array.from(object.geometry.attributes.position.array) : null,
+      terrainPaint: object.userData.editorPaintCanvas ? object.userData.editorPaintCanvas.toDataURL('image/png') : null,
       name: object.name || ''
     }));
     return { version: 3, transforms, created, deleted: [...deletedKeys] };
@@ -331,11 +332,15 @@ export function createWorldEditor(scene, camera, renderer, notify = () => {}) {
     if (!data || ![2, 3].includes(data.version)) throw new Error('Unsupported world file. Please export a fresh OPEN CITY world file.');
     assignKeys();
     const byKey = new Map(scene.children.map(root => [root.userData.editorKey, root]));
-    for (const key of data.deleted || []) {
-      const object = byKey.get(key);
-      if (object) scene.remove(object);
-      deletedKeys.add(key);
+    const nextDeleted = new Set(data.deleted || []);
+    for (const [key, object] of deletedObjects) {
+      if (!nextDeleted.has(key)) { scene.add(object); deletedObjects.delete(key); }
     }
+    for (const key of nextDeleted) {
+      const object = byKey.get(key) || deletedObjects.get(key);
+      if (object) { scene.remove(object); deletedObjects.set(key, object); }
+    }
+    deletedKeys.clear(); for (const key of nextDeleted) deletedKeys.add(key);
     for (const item of data.transforms || []) {
       const object = byKey.get(item.key);
       if (!object || !item.position || !item.rotation || !item.scale) continue;
@@ -349,10 +354,24 @@ export function createWorldEditor(scene, camera, renderer, notify = () => {}) {
       if (item.kind === 'uploaded') continue;
       const object = makeCreated(item.kind, null, item);
       if (item.textureId) applyStoredTexture(object, item.textureId);
+      if (item.terrainPaint) applyTerrainPaintData(object, item.terrainPaint);
     }
     loadSavedUploads(data.created || []);
     setSelected(null);
     setStatus('World changes loaded');
+  }
+
+  function applyTerrainPaintData(object, dataUrl) {
+    const image = new Image();
+    image.onload = () => {
+      const canvas = document.createElement('canvas'); canvas.width = image.width; canvas.height = image.height;
+      canvas.getContext('2d').drawImage(image, 0, 0);
+      const texture = new THREE.CanvasTexture(canvas); texture.colorSpace = THREE.SRGBColorSpace;
+      const mesh = firstMesh(object);
+      if (mesh?.material) { mesh.material.map = texture; mesh.material.color.set(0xffffff); mesh.material.needsUpdate = true; }
+      object.userData.editorPaintCanvas = canvas; object.userData.editorPaintTexture = texture;
+    };
+    image.src = dataUrl;
   }
 
   async function applyStoredTexture(object, textureId) {
