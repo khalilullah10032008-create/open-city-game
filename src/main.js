@@ -164,47 +164,32 @@ function carCompoundHitsBox(object,b){
   for(const x of [-.78,0,.78]){add(x,-2.12,.32);add(x,2.12,.32);}
   return circles.some(p=>circleHitsBox(p.x,p.z,p.r,b));
 }
-function collidesAt(x,z,radius,object=null,fromX=null,fromZ=null){
+function collidesAt(x,z,radius,object=null){
   if(object&&radius>1){
     const testObject={position:{x,z},rotation:object.rotation};
     return solidColliders.some(b=>carCompoundHitsBox(testObject,b));
   }
-  return solidColliders.some(b=>{
-    if(!circleHitsBox(x,z,radius,b))return false;
-    // If the player is already overlapping a collider, allow movement that
-    // increases distance from its centre so a bad spawn/placed object cannot
-    // trap the player permanently inside its collision bounds.
-    if(fromX!==null&&fromZ!==null&&circleHitsBox(fromX,fromZ,radius,b)){
-      const cx=(b.minX+b.maxX)/2,cz=(b.minZ+b.maxZ)/2;
-      const oldD=(fromX-cx)*(fromX-cx)+(fromZ-cz)*(fromZ-cz);
-      const newD=(x-cx)*(x-cx)+(z-cz)*(z-cz);
-      if(newD>oldD+1e-7)return false;
-    }
-    return true;
-  });
+  return solidColliders.some(b=>circleHitsBox(x,z,radius,b));
 }
 function moveWithCollision(object,dx,dz,radius,collisionObject=null){
-  // Player and vehicles collide with solid buildings, trees and editor objects. Road/terrain surfaces are excluded from solid bounds; triangle terrain sampling only keeps the character grounded.
-  const steps=Math.max(1,Math.ceil(Math.hypot(dx,dz)/.12)),sx=dx/steps,sz=dz/steps;
-  const terrainHeight=(x,z)=>worldEditor?.getTerrainHeight?worldEditor.getTerrainHeight(x,z):0;
-  const maxTerrainStep=radius>1?.48:2.5; // Players follow uneven roads and sculpted ground instead of snagging on small height changes.
+  // Continuous substeps with a compound car shape or rounded player shape.
+  const distance=Math.hypot(dx,dz),steps=Math.max(1,Math.ceil(distance/.12));
+  const sx=dx/steps,sz=dz/steps;
   let blocked=false;
   for(let i=0;i<steps;i++){
     const nx=object.position.x+sx,nz=object.position.z+sz;
-    const currentY=terrainHeight(object.position.x,object.position.z),nextY=terrainHeight(nx,nz);
-    if(Math.abs(nextY-currentY)<=maxTerrainStep&&!collidesAt(nx,nz,radius,collisionObject,object.position.x,object.position.z)){
+    if(!collidesAt(nx,nz,radius,collisionObject)){
       object.position.x=nx;object.position.z=nz;
     }else{
       blocked=true;
-      const xY=terrainHeight(nx,object.position.z),zY=terrainHeight(object.position.x,nz);
-      if(Math.abs(xY-currentY)<=maxTerrainStep&&!collidesAt(nx,object.position.z,radius,collisionObject,object.position.x,object.position.z))object.position.x=nx;
-      else if(Math.abs(zY-currentY)<=maxTerrainStep&&!collidesAt(object.position.x,nz,radius,collisionObject,object.position.x,object.position.z))object.position.z=nz;
+      // Slide along a wall when only one movement axis is clear.
+      if(!collidesAt(nx,object.position.z,radius,collisionObject))object.position.x=nx;
+      else if(!collidesAt(object.position.x,nz,radius,collisionObject))object.position.z=nz;
       else break;
     }
   }
   return blocked;
 }
-
 function box(w,h,d,material,x,y,z,shadow=true){const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),material);m.position.set(x,y,z);m.castShadow=shadow;m.receiveShadow=true;scene.add(m);return m;}
 // City blocks and broad intersecting roads
 for(let i=-4;i<=4;i++){
@@ -512,6 +497,22 @@ for(let x=-4;x<=4;x+=2)for(let z=-4;z<=4;z+=2)for(const side of [-1]){
   const crown=new THREE.Mesh(new THREE.SphereGeometry(1.65,9,7),mat(0x416b4c));crown.position.set(tx,3.1,tz);crown.castShadow=true;scene.add(crown);addCollider(tx,tz,.62,.62);
 }
 // Keep the original hand-placed city colliders. Do not auto-register every camera blocker as a solid collider.
+// Register every actual solid building/wall mesh as a world-space collider.
+// The previous hand-written collider list missed decorative and rotated building pieces.
+for(const blocker of cameraBlockers){
+  blocker.updateWorldMatrix(true,false);
+  const bounds=new THREE.Box3().setFromObject(blocker);
+  if(!bounds.isEmpty()){
+    solidColliders.push({
+      minX:bounds.min.x,maxX:bounds.max.x,
+      minZ:bounds.min.z,maxZ:bounds.max.z,
+      minY:bounds.min.y,maxY:bounds.max.y,
+      source:blocker
+    });
+  }
+}
+console.info('Static compound collision meshes registered:',cameraBlockers.length,
+             'total collision regions:',solidColliders.length);
 // Player character: layered outfit, face details and articulated limbs
 const player=new THREE.Group();scene.add(player);
 const skin=mat(0xb87955),shirt=mat(0x253b50),jacket=mat(0x344f62),pants=mat(0x202832),shoe=mat(0x111820),hair=mat(0x211b19),white=mat(0xf1eee5),iris=mat(0x354b60);
