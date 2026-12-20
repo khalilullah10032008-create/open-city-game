@@ -775,14 +775,14 @@ characterLoader.load('/models/Remy.fbx',(avatar)=>{
       if(node.material){
         const mats=Array.isArray(node.material)?node.material:[node.material];
         for(const material of mats){
-          if(material){material.visible=true;material.side=THREE.DoubleSide;material.needsUpdate=true;}
+          if(material){material.visible=true;material.transparent=false;material.opacity=1;material.colorWrite=true;material.side=THREE.DoubleSide;material.needsUpdate=true;}
         }
       }
     }
   });
   playerAvatar.position.set(0,0,0);
   playerAvatar.scale.set(1,1,1);
-  legacyPlayerVisual.visible=false; // Use Remy, not the procedural capsule character.
+  legacyPlayerVisual.visible=true; // Keep the original player visible as a reliable fallback while Remy renders.
 
   // Map Remy's Mixamo bones for gameplay poses and weapon attachment.
   const normalizeBoneName=name=>(name||'').toLowerCase().replace(/[^a-z0-9]/g,'').replace(/\\d+$/,'');
@@ -910,7 +910,7 @@ characterLoader.load('/models/Remy.fbx',(avatar)=>{
   }else console.warn('Remy.fbx has no embedded animation clips');
   avatar.visible=true;
   playerAvatar.visible=true;
-  legacyPlayerVisual.visible=false;
+  legacyPlayerVisual.visible=true;
   avatar.updateMatrixWorld(true);
   const remyFinalBounds=new THREE.Box3().setFromObject(avatar);
   console.info('Remy final visible bounds:',remyFinalBounds.getSize(new THREE.Vector3()).toArray(),'model local position:',avatar.position.toArray(),'model scale:',avatar.scale.toArray(),'player world position:',player.getWorldPosition(new THREE.Vector3()).toArray(),'visible:',avatar.visible,'parent visible:',playerAvatar.visible);
@@ -1499,7 +1499,7 @@ function animate(){requestAnimationFrame(animate);const dt=Math.min(clock.getDel
    player.visible=true;
    playerAvatar.visible=true;
    remyAvatar.visible=true;
-   legacyPlayerVisual.visible=false;
+   legacyPlayerVisual.visible=true;
  }
  // Complete weapon reloads and fade temporary shot tracers.
  if(reloading&&performance.now()>=reloadEnds){const w=weaponData[weaponIndex];w.ammo=w.capacity;reloading=false;updateWeaponHud();notify('Reload complete');}
