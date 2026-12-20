@@ -912,6 +912,11 @@ export function createWorldEditor(scene, camera, renderer, notify = () => {}) {
         if (object.userData.editorTerrain || !object.userData.editorCollision) continue;
         const box = new THREE.Box3().setFromObject(object);
         if (box.isEmpty()) continue;
+        const dimensions = box.getSize(new THREE.Vector3());
+        // Flat road, pavement and ground surfaces are walkable floors, not walls.
+        // Their top height is handled by terrain/floor sampling, never by a blocking footprint.
+        const label = String(object.name || object.userData.editorKind || '').toLowerCase();
+        if (/road|sidewalk|pavement|ground|floor|marking|lane|terrain/.test(label) || dimensions.y < 0.32) continue;
         const custom = object.userData.editorCollider;
         if (custom) {
           const center = box.getCenter(new THREE.Vector3());
