@@ -439,7 +439,7 @@ export function createWorldEditor(scene, camera, renderer, notify = () => {}) {
         scene.add(object);
         createdObjects.set(assetId, object);
         setSelected(object);
-        refreshHierarchy();
+        refreshHierarchy(); refreshAssetBrowser();
         setStatus('Model uploaded · Move, rotate or scale it');
         notify('3D model uploaded');
       }, error => { setStatus('Could not load GLB: ' + (error?.message || 'invalid model')); console.error(error); });
@@ -451,11 +451,60 @@ export function createWorldEditor(scene, camera, renderer, notify = () => {}) {
     camera.getWorldDirection(forward);
     const point = camera.position.clone().addScaledVector(forward, 18);
     point.y = kind === 'building' ? 5 : 0.1;
+    historyMark();
     const object = makeCreated(kind, point);
     object.userData.editorSize = kind === 'building' ? [12, 10, 10] : kind === 'road' ? [18, 1, 55] : null;
     object.userData.editorColor = kind === 'building' ? 0xb9aa91 : kind === 'road' ? 0x303338 : null;
     setSelected(object);
+    refreshHierarchy(); refreshAssetBrowser();
     setStatus('Added ' + kind + ' · use Move to position it');
+  }
+
+  function getActiveMaterial() {
+    if (!selected) return null;
+    const slots = [];
+    selected.traverse(child => { if (child.isMesh) { const materials = Array.isArray(child.material) ? child.material : [child.material]; materials.forEach(material => slots.push({ child, material })); } });
+    return slots[activeMaterialIndex] || slots[0] || null;
+  }
+
+  function refreshAssetBrowser() {
+    const root = $('#we-assets'); if (!root) return; root.replaceChildren();
+    const add = (label, detail, action) => { const button = document.createElement('button'); button.type = 'button'; button.className = 'we-asset-item'; const strong = document.createElement('strong'); strong.textContent = label; const small = document.createElement('small'); small.textContent = detail; button.append(strong, small); button.addEventListener('click', action); root.appendChild(button); };
+    for (const [kind, label] of [['box','Cube'],['sphere','Sphere'],['cylinder','Cylinder'],['cone','Cone'],['building','Building'],['road','Road'],['tree','Tree'],['terrain','Terrain']]) add(label, 'Built-in object', () => addObject(kind));
+    for (const object of createdObjects.values()) if (object.userData.editorKind === 'uploaded') add(object.name || 'Imported GLB', 'Imported model · select', () => { setSelected(object); orbit.target.copy(object.position); });
+  }
+
+  function historyMark() {
+    try { undoStack.push(JSON.stringify(saveData())); if (undoStack.length > 30) undoStack.shift(); redoStack.length = 0; $('#we-undo').disabled = false; $('#we-redo').disabled = true; } catch (error) { console.warn('Editor history snapshot failed', error); }
+  }
+  function undo() {
+    if (!undoStack.length) return;
+    redoStack.push(JSON.stringify(saveData())); applyData(JSON.parse(undoStack.pop()));
+    $('#we-undo').disabled = !undoStack.length; $('#we-redo').disabled = false; setStatus('Undo complete');
+  }
+  function redo() {
+    if (!redoStack.length) return;
+    undoStack.push(JSON.stringify(saveData())); applyData(JSON.parse(redoStack.pop()));
+    $('#we-undo').disabled = false; $('#we-redo').disabled = !redoStack.length; setStatus('Redo complete');
+  }
+
+  function paintTerrain(uv) {
+    if (!selected || !uv) return;
+    if (!selected.userData.editorPaintCanvas) {
+      const canvas = document.createElement('canvas'); canvas.width = canvas.height = 1024;
+      const ctx = canvas.getContext('2d'); ctx.fillStyle = '#71865a'; ctx.fillRect(0, 0, 1024, 1024);
+      selected.userData.editorPaintCanvas = canvas;
+      const texture = new THREE.CanvasTexture(canvas); texture.colorSpace = THREE.SRGBColorSpace;
+      const mesh = firstMesh(selected); if (mesh?.material) { mesh.material.map = texture; mesh.material.color.set(0xffffff); mesh.material.needsUpdate = true; }
+      selected.userData.editorPaintTexture = texture;
+    }
+    const canvas = selected.userData.editorPaintCanvas, ctx = canvas.getContext('2d');
+    const x = uv.x * canvas.width, y = (1 - uv.y) * canvas.height, radius = Number($('#we-brush-size').value) * 5;
+    const gradient = ctx.createRadialGradient(x, y, radius * 0.08, x, y, radius);
+    gradient.addColorStop(0, terrainPaintColour); gradient.addColorStop(1, terrainPaintColour + '00');
+    ctx.globalAlpha = THREE.MathUtils.clamp(Number($('#we-brush-strength').value) / 2, 0.15, 1);
+    ctx.fillStyle = gradient; ctx.beginPath(); ctx.arc(x, y, radius, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = 1;
+    selected.userData.editorPaintTexture.needsUpdate = true;
   }
 
   function sculptAt(event) {
@@ -467,6 +516,7 @@ export function createWorldEditor(scene, camera, renderer, notify = () => {}) {
     const hit = raycaster.intersectObject(selected, false)[0];
     if (!hit) return false;
     const geometry = selected.geometry;
+    if (terrainPaintMode) { paintTerrain(hit.uv); return true; }
     const position = geometry.attributes.position;
     const point = selected.worldToLocal(hit.point.clone());
     const radius = Number($('#we-brush-size').value);
@@ -488,7 +538,7 @@ export function createWorldEditor(scene, camera, renderer, notify = () => {}) {
   }
 
   function pick(event) {
-    if (!active || transform.dragging || event.button !== 0) return;
+    if (!active || sculptEnabled || terrainPaintMode || transform.dragging || event.button !== 0) return;
     const rect = renderer.domElement.getBoundingClientRect();
     pointer.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
     pointer.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
@@ -518,7 +568,7 @@ export function createWorldEditor(scene, camera, renderer, notify = () => {}) {
       assignKeys();
       orbit.target.copy(selected ? selected.position : new THREE.Vector3(0, 1, 0));
       orbit.update();
-      refreshHierarchy();
+      refreshHierarchy(); refreshAssetBrowser();
       setStatus('Editor active · select an object from the scene hierarchy or viewport');
       notify('World editor enabled · F2 to return to game');
     } else {
@@ -527,35 +577,15 @@ export function createWorldEditor(scene, camera, renderer, notify = () => {}) {
     }
   }
 
-  transform.addEventListener('dragging-changed', event => { orbit.enabled = active && !event.value; });
+  transform.addEventListener('dragging-changed', event => { if (event.value) historyMark(); orbit.enabled = active && !event.value; });
   transform.addEventListener('change', () => { if (selected) { boxHelper.setFromObject(selected); syncInspector(); } });
   $('#world-editor-open').addEventListener('click', () => toggle(true));
   $('#we-close').addEventListener('click', () => toggle(false));
   $('#we-search').addEventListener('input', refreshHierarchy);
-  $('#we-color').addEventListener('input', event => {
-    if (!selected) return;
-    selected.traverse(child => {
-      if (!child.isMesh) return;
-      const materials = Array.isArray(child.material) ? child.material : [child.material];
-      materials.forEach(material => material?.color?.set(event.target.value));
-    });
-  });
-  $('#we-roughness').addEventListener('input', event => {
-    if (!selected) return;
-    selected.traverse(child => {
-      if (!child.isMesh) return;
-      const materials = Array.isArray(child.material) ? child.material : [child.material];
-      materials.forEach(material => { if (material && 'roughness' in material) material.roughness = Number(event.target.value); });
-    });
-  });
-  $('#we-metalness').addEventListener('input', event => {
-    if (!selected) return;
-    selected.traverse(child => {
-      if (!child.isMesh) return;
-      const materials = Array.isArray(child.material) ? child.material : [child.material];
-      materials.forEach(material => { if (material && 'metalness' in material) material.metalness = Number(event.target.value); });
-    });
-  });
+  $('#we-color').addEventListener('input', event => { getActiveMaterial()?.material?.color?.set(event.target.value); });
+  $('#we-material-slot').addEventListener('change', event => { activeMaterialIndex = Number(event.target.value) || 0; syncInspector(); });
+  $('#we-roughness').addEventListener('input', event => { const material = getActiveMaterial()?.material; if (material && 'roughness' in material) material.roughness = Number(event.target.value); });
+  $('#we-metalness').addEventListener('input', event => { const material = getActiveMaterial()?.material; if (material && 'metalness' in material) material.metalness = Number(event.target.value); });
   $('#we-texture').addEventListener('click', () => $('#we-texture-file').click());
   $('#we-texture-file').addEventListener('change', async event => {
     const file = event.target.files?.[0];
@@ -584,12 +614,11 @@ export function createWorldEditor(scene, camera, renderer, notify = () => {}) {
     } catch (error) { setStatus('Texture failed: ' + error.message); }
     event.target.value = '';
   });
-  $('#we-collision').addEventListener('change', event => {
-    if (!selected) return;
-    selected.userData.editorCollision = event.target.checked;
-    setStatus(event.target.checked ? 'Solid collision enabled' : 'Collision disabled');
-  });
-  $('#we-sculpt').addEventListener('click', () => {
+  $('#we-collision').addEventListener('change', event => { if (!selected) return; historyMark(); selected.userData.editorCollision = event.target.checked; setStatus(event.target.checked ? 'Solid collision enabled' : 'Collision disabled'); });
+  $('#we-collider-shape').addEventListener('change', event => { if (!selected) return; historyMark(); selected.userData.editorColliderShape = event.target.value; setStatus('Collider set to ' + event.target.value + ' bounds'); });
+  $('#we-paint').addEventListener('click', () => { terrainPaintMode = !terrainPaintMode; sculptEnabled = false; $('#we-sculpt').textContent = 'Enable sculpt'; $('#we-paint').textContent = terrainPaintMode ? 'Painting enabled' : 'Paint textures'; setStatus(terrainPaintMode ? 'Choose a terrain material and paint' : 'Painting disabled'); });
+  $('#we-paint-type').addEventListener('change', event => { terrainPaintColour = event.target.value; });
+  $('#we-sculpt').addEventListener('click', () => { terrainPaintMode = false; $('#we-paint').textContent = 'Paint textures';
     if (!selected?.userData.editorTerrain) return;
     sculptEnabled = !sculptEnabled;
     $('#we-sculpt').textContent = sculptEnabled ? 'Brush enabled' : 'Enable brush';
@@ -640,6 +669,7 @@ export function createWorldEditor(scene, camera, renderer, notify = () => {}) {
       setStatus('Select an object first');
       return;
     }
+    historyMark();
     const object = selected;
     const key = object.userData.editorKey;
     if (!key) {
@@ -650,6 +680,7 @@ export function createWorldEditor(scene, camera, renderer, notify = () => {}) {
       createdObjects.delete(key);
     } else {
       deletedKeys.add(key);
+      deletedObjects.set(key, object);
     }
     transform.detach();
     boxHelper.visible = false;
@@ -657,11 +688,14 @@ export function createWorldEditor(scene, camera, renderer, notify = () => {}) {
     selected = null;
     selectedLabel.textContent = 'Nothing selected';
     $('#we-delete').disabled = true;
+    refreshHierarchy(); refreshAssetBrowser(); syncInspector();
     setStatus('Object deleted · click Save changes to keep it');
   });
   $('#we-upload').addEventListener('click', () => $('#we-upload-file').click());
   $('#we-upload-file').addEventListener('change', event => { const file = event.target.files?.[0]; if (file) uploadModel(file); event.target.value = ''; });
   $('#we-save').addEventListener('click', saveLocal);
+  $('#we-undo').addEventListener('click', undo);
+  $('#we-redo').addEventListener('click', redo);
   $('#we-export').addEventListener('click', downloadJson);
   $('#we-import').addEventListener('click', () => $('#we-file').click());
   $('#we-file').addEventListener('change', async event => {
@@ -695,7 +729,7 @@ export function createWorldEditor(scene, camera, renderer, notify = () => {}) {
         if (!object.userData.editorCollision) continue;
         const box = new THREE.Box3().setFromObject(object);
         if (box.isEmpty()) continue;
-        bounds.push({ minX: box.min.x, maxX: box.max.x, minZ: box.min.z, maxZ: box.max.z });
+        bounds.push({ minX: box.min.x, maxX: box.max.x, minZ: box.min.z, maxZ: box.max.z, shape: object.userData.editorColliderShape || 'box' });
       }
       return bounds;
     },
