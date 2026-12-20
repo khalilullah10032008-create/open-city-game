@@ -261,7 +261,7 @@ export function createWorldEditor(scene, camera, renderer, notify = () => {}) {
     scene.children.forEach((root, index) => {
       if (root !== transform.getHelper() && root !== boxHelper && !root.userData.editorKey && !root.userData.editorCreated) {
         root.userData.editorKey = 'scene-' + index;
-        if (isSelectable(root) && root.userData.editorCollision === undefined) root.userData.editorCollision = true;
+        // Original game scene objects must not become blockers automatically. The city has its own collision system; only editor-created objects default to solid.\n        if (isSelectable(root) && root.userData.editorCollision === undefined) root.userData.editorCollision = false;
       }
     });
   }
