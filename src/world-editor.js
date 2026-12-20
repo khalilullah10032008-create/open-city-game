@@ -78,6 +78,7 @@ export function createWorldEditor(scene, camera, renderer, notify = () => {}) {
     '<div class="we-tools we-add"><button data-add="box">＋ Cube</button><button data-add="sphere">＋ Sphere</button><button data-add="cylinder">＋ Cylinder</button><button data-add="cone">＋ Cone</button><button data-add="building">＋ Building</button><button data-add="road">＋ Road</button><button data-add="tree">＋ Tree</button><button data-add="terrain">＋ Terrain</button></div>',
     '<div class="we-section-title">MATERIAL</div><div class="we-material"><label>Colour<input id="we-color" type="color" value="#b9aa91" disabled></label><label>Roughness<input id="we-roughness" type="range" min="0" max="1" step="0.01" value="0.8" disabled></label><label>Metalness<input id="we-metalness" type="range" min="0" max="1" step="0.01" value="0" disabled></label></div>',
     '<div class="we-section-title">PHYSICS / COLLISION</div><label class="we-snap"><input id="we-collision" type="checkbox" disabled> Solid collision</label>',
+    '<div class="we-actions"><button id="we-texture" disabled>Apply image texture</button><input id="we-texture-file" type="file" accept="image/png,image/jpeg,image/webp" hidden></div>',
     '<div class="we-section-title">TERRAIN SCULPT</div><div class="we-tools"><button id="we-sculpt" disabled>Enable brush</button><button id="we-raise" class="active">Raise</button><button id="we-lower">Lower</button></div><label class="we-range">Brush size <input id="we-brush-size" type="range" min="2" max="20" value="7"></label><label class="we-range">Strength <input id="we-brush-strength" type="range" min="0.1" max="3" step="0.1" value="0.8"></label>',
     '<div class="we-section-title">SELECTED OBJECT</div><div class="we-selected" id="we-selected">Nothing selected</div>',
     '<div class="we-inspector" id="we-inspector">',
@@ -117,6 +118,7 @@ export function createWorldEditor(scene, camera, renderer, notify = () => {}) {
     $('#we-roughness').disabled = !mesh;
     $('#we-metalness').disabled = !mesh;
     $('#we-collision').disabled = !enabled;
+    $('#we-texture').disabled = !firstMesh(selected);
     $('#we-sculpt').disabled = !selected?.userData.editorTerrain;
     ui.querySelectorAll('.we-inspector [data-vector]').forEach(input => { input.disabled = !enabled; });
     if (!selected) return;
@@ -295,6 +297,7 @@ export function createWorldEditor(scene, camera, renderer, notify = () => {}) {
       metalness: firstMesh(object)?.material?.metalness ?? 0,
       collision: !!object.userData.editorCollision,
       assetId: object.userData.editorAssetId || null,
+      textureId: object.userData.editorTextureId || null,
       name: object.name || ''
     }));
     return { version: 2, transforms, created, deleted: [...deletedKeys] };
@@ -327,6 +330,23 @@ export function createWorldEditor(scene, camera, renderer, notify = () => {}) {
     setStatus('World changes loaded');
   }
 
+  async function applyStoredTexture(object, textureId) {
+    try {
+      const blob = await readAsset(textureId);
+      if (!blob) return;
+      const url = URL.createObjectURL(blob);
+      const texture = await new THREE.TextureLoader().loadAsync(url);
+      texture.colorSpace = THREE.SRGBColorSpace;
+      texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+      object.traverse(child => {
+        if (!child.isMesh) return;
+        const materials = Array.isArray(child.material) ? child.material : [child.material];
+        materials.forEach(material => { if (material) { material.map = texture; material.needsUpdate = true; } });
+      });
+      URL.revokeObjectURL(url);
+    } catch (error) { console.warn('Could not restore editor texture', error); }
+  }
+
   async function loadSavedUploads(items) {
     for (const item of items) {
       if (item.kind !== 'uploaded' || !item.assetId || createdObjects.has(item.key)) continue;
@@ -341,6 +361,8 @@ export function createWorldEditor(scene, camera, renderer, notify = () => {}) {
           object.userData.editorKind = 'uploaded';
           object.userData.editorKey = item.key;
           object.userData.editorAssetId = item.assetId;
+          object.userData.editorTextureId = item.textureId || null;
+          if (item.textureId) applyStoredTexture(object, item.textureId);
           object.position.fromArray(item.position);
           object.rotation.set(...item.rotation);
           object.scale.fromArray(item.scale);
@@ -508,6 +530,34 @@ export function createWorldEditor(scene, camera, renderer, notify = () => {}) {
       const materials = Array.isArray(child.material) ? child.material : [child.material];
       materials.forEach(material => { if (material && 'metalness' in material) material.metalness = Number(event.target.value); });
     });
+  });
+  $('#we-texture').addEventListener('click', () => $('#we-texture-file').click());
+  $('#we-texture-file').addEventListener('change', async event => {
+    const file = event.target.files?.[0];
+    if (!file || !selected) return;
+    try {
+      const textureId = 'texture-' + Date.now() + '-' + Math.floor(Math.random() * 100000);
+      await storeAsset(textureId, file);
+      const url = URL.createObjectURL(file);
+      const texture = await new THREE.TextureLoader().loadAsync(url);
+      texture.colorSpace = THREE.SRGBColorSpace;
+      texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+      selected.traverse(child => {
+        if (!child.isMesh) return;
+        const materials = Array.isArray(child.material) ? child.material : [child.material];
+        materials.forEach(material => {
+          if (!material) return;
+          material.map = texture;
+          material.needsUpdate = true;
+          material.userData = material.userData || {};
+          material.userData.editorTextureId = textureId;
+        });
+      });
+      selected.userData.editorTextureId = textureId;
+      setStatus('Texture applied · save changes to keep it');
+      URL.revokeObjectURL(url);
+    } catch (error) { setStatus('Texture failed: ' + error.message); }
+    event.target.value = '';
   });
   $('#we-collision').addEventListener('change', event => {
     if (!selected) return;
