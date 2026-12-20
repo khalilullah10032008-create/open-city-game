@@ -646,7 +646,7 @@ legacyPlayerVisual.name='LEGACY_PROCEDURAL_PLAYER';
 weaponRoot.removeFromParent();
 for(const child of [...player.children])legacyPlayerVisual.add(child);
 player.add(legacyPlayerVisual);
-legacyPlayerVisual.visible=false;
+legacyPlayerVisual.visible=true; // Keep a visible player if the external Remy FBX is unavailable.
 const playerAvatar=new THREE.Group();
 playerAvatar.name='KHALIL_AVATAR';
 player.add(playerAvatar);
@@ -776,6 +776,7 @@ characterLoader.load('/models/Remy.fbx',(avatar)=>{
     }
   });
   playerAvatar.add(avatar);
+  legacyPlayerVisual.visible=false; // Use Remy once the imported character has loaded successfully.
 
   // Map Remy's Mixamo bones for gameplay poses and weapon attachment.
   const normalizeBoneName=name=>(name||'').toLowerCase().replace(/[^a-z0-9]/g,'').replace(/\\d+$/,'');
@@ -971,7 +972,7 @@ buildWeapon(weaponIndex);
 
 let walkPhase=0,idlePhase=0,playerMoving=false;
 // Player's parked car
-const car=new THREE.Group();car.name='COMPACT CAR';scene.add(car);car.position.set(-6,heightAt(-6,8),8);
+const car=new THREE.Group();car.name='COMPACT CAR';scene.add(car);car.position.set(-5,heightAt(-5,13),13);
 const bodyMat=mat(0x9b302b,.4),dark=mat(0x171c21,.55),rubber=mat(0x101214);
 const chassis=new THREE.Mesh(new THREE.BoxGeometry(2.2,.65,4.2),bodyMat);chassis.position.y=.85;chassis.castShadow=true;car.add(chassis);
 const cabin=new THREE.Mesh(new THREE.BoxGeometry(1.75,.78,2.05),glassMat);cabin.position.set(0,1.52,-.2);cabin.castShadow=true;car.add(cabin);
@@ -1511,13 +1512,7 @@ function placeCameraWithCollision(target,desired,dt){
   camera.position.copy(target).addScaledVector(cameraDirection,Math.min(cameraSafeDistance,desiredDistance,wantedDistance));
 }
 function animate(){requestAnimationFrame(animate);const dt=Math.min(clock.getDelta(),.04);
-  // Keep only the editable terrain, player and lights in the starter map.
-  // Editor-added objects are retained when explicitly created by the user.
-  const keepSceneObjects=new Set([player,terrain,car,...vehicles.map(vehicle=>vehicle.object)]);
-  for(const object of [...scene.children]){
-    if(keepSceneObjects.has(object)||object.isLight||object.userData?.editorObject||object.userData?.editorTerrain)continue;
-    scene.remove(object);
-  }
+  // Do not prune scene children here: World Editor transform, selection and brush helpers live in the scene.
   syncEditorColliders();if(worldEditor.isActive){worldEditor.update(dt);renderer.render(scene,camera);return;}
  if(playerMixer)playerMixer.update(dt);
  // Complete weapon reloads and fade temporary shot tracers.
