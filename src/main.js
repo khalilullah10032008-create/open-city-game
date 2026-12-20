@@ -99,10 +99,27 @@ const heightAt=(x=0,z=0)=>worldEditor ? worldEditor.getTerrainHeight(x,z) : 0; /
   }
   trunks.count=n;leaves.count=n;trunks.name='Forest Tree Trunks';leaves.name='Forest Tree Canopies';trunks.userData.editorCollision=false;leaves.userData.editorCollision=false;scene.add(trunks,leaves);
 }
-// A winding blue river through the forest and into the sea.
+// Main waterfront river: a wide, low-cost water ribbon beside downtown.
 {
-  const riverCurve=new THREE.CatmullRomCurve3([new THREE.Vector3(-285,1,-430),new THREE.Vector3(-310,1,-300),new THREE.Vector3(-250,1,-180),new THREE.Vector3(-300,1,-45),new THREE.Vector3(-255,1,90),new THREE.Vector3(-330,1,235),new THREE.Vector3(-280,1,420)]);
-  const river=new THREE.Mesh(new THREE.TubeGeometry(riverCurve,100,8,8,false),new THREE.MeshStandardMaterial({color:0x287d9b,roughness:.22,metalness:.12}));river.name='Blue Water River';river.userData.editorCollision=false;scene.add(river);
+  const riverCurve=new THREE.CatmullRomCurve3([
+    new THREE.Vector3(255,-.16,-450),new THREE.Vector3(278,-.16,-330),
+    new THREE.Vector3(248,-.16,-210),new THREE.Vector3(270,-.16,-80),
+    new THREE.Vector3(250,-.16,65),new THREE.Vector3(278,-.16,205),
+    new THREE.Vector3(250,-.16,330),new THREE.Vector3(270,-.16,450)
+  ]);
+  const positions=[],uv=[],indices=[],segments=100,halfWidth=15;
+  for(let i=0;i<=segments;i++){
+    const t=i/segments,p=riverCurve.getPoint(t),tangent=riverCurve.getTangent(t);
+    const nx=-tangent.z,nz=tangent.x;
+    for(const side of [-1,1]){
+      positions.push(p.x+nx*halfWidth*side,p.y,p.z+nz*halfWidth*side);
+      uv.push(side*.5+.5,t*12);
+    }
+    if(i<segments){const a=i*2;indices.push(a,a+1,a+2,a+1,a+3,a+2);}
+  }
+  const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));geo.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));geo.setIndex(indices);geo.computeVertexNormals();
+  const water=new THREE.Mesh(geo,new THREE.MeshStandardMaterial({color:0x287d9b,roughness:.2,metalness:.18,side:THREE.DoubleSide}));
+  water.name='Blue Water River';water.userData.editorCollision=false;water.receiveShadow=true;scene.add(water);
 }
 function makeRoadSurfaceMaterial(baseColor=0x292d30){
   const canvas=document.createElement('canvas');canvas.width=canvas.height=512;
@@ -133,6 +150,72 @@ function roadSurface(w,d,material,x,y,z,repeatX,repeatY){
   const mesh=new THREE.Mesh(new THREE.PlaneGeometry(w,d),m);mesh.rotation.x=-Math.PI/2;mesh.position.set(x,y,z);mesh.receiveShadow=true;scene.add(mesh);return mesh;
 }
 const roadMat=makeRoadSurfaceMaterial(),sidewalkMat=makeConcreteMaterial(), lineMat=mat(0xe8dfbb), glassMat=new THREE.MeshStandardMaterial({color:0x426477,metalness:.35,roughness:.3}), buildingMats=[0xc9b99e,0xb9a78c,0xd1c7b5,0x9b927f,0xd8cbb2,0xa9aaa2].map(c=>facade(c));
+ 
+// NEW CITY MASTERPLAN: waterfront ring road, two bridges, central park and docks.
+// Roads and water are visual/ground surfaces only; they never enter solidColliders.
+function makeRoadRibbon(name,points,width,material,y=.055){
+  const curve=new THREE.CatmullRomCurve3(points.map(p=>new THREE.Vector3(p[0],y,p[1])),false,'catmullrom',.12);
+  const positions=[],indices=[],uv=[],segments=Math.max(80,points.length*18);
+  for(let i=0;i<=segments;i++){
+    const t=i/segments,p=curve.getPoint(t),tan=curve.getTangent(t),nx=-tan.z,nz=tan.x;
+    positions.push(p.x+nx*width*.5,y,p.z+nz*width*.5,p.x-nx*width*.5,y,p.z-nz*width*.5);
+    uv.push(0,t*12,1,t*12);
+    if(i<segments){const a=i*2;indices.push(a,a+2,a+1,a+1,a+2,a+3);}
+  }
+  const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));geo.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));geo.setIndex(indices);geo.computeVertexNormals();
+  const mesh=new THREE.Mesh(geo,material);mesh.name=name;mesh.userData.editorCollision=false;mesh.receiveShadow=true;scene.add(mesh);return mesh;
+}
+{
+  const asphalt=roadMat.clone();asphalt.map=roadMat.map.clone();asphalt.map.repeat.set(8,8);
+  const ring=[];
+  for(let i=0;i<=64;i++){const a=i/64*Math.PI*2;ring.push([210*Math.cos(a),190*Math.sin(a)]);}
+  makeRoadRibbon('Waterfront Ring Road',ring,13,asphalt,.075);
+  // Two flat, driveable bridges cross the river; low rails are visual only.
+  for(const z of [-205,205]){
+    const deck=roadSurface(150,17,asphalt,270,.09,z,18,2);
+    deck.name=z<0?'North River Bridge Deck':'South River Bridge Deck';deck.userData.editorCollision=false;
+    for(const side of [-1,1]){
+      const rail=box(150,.75,.28,mat(0x777d7b),270,.72,z+side*8.1,false);
+      rail.name='Bridge Guardrail';rail.userData.editorCollision=false;
+      for(let x=202;x<=338;x+=12){const post=box(.22,.78,.22,mat(0x626967),x,.72,z+side*8.1,false);post.name='Bridge Rail Post';post.userData.editorCollision=false;}
+    }
+    for(let x=210;x<=330;x+=18){
+      const stripe=box(7,.025,.13,lineMat,x,.19,z,false);stripe.name='Bridge Lane Marking';
+    }
+  }
+  // Central civic park with a walking loop, fountain and grouped tree instances.
+  const parkGround=new THREE.Mesh(new THREE.PlaneGeometry(42,42),mat(0x52794a));
+  parkGround.rotation.x=-Math.PI/2;parkGround.position.set(0,.075,0);parkGround.name='Central City Park Lawn';parkGround.userData.editorCollision=false;scene.add(parkGround);
+  const pathMat=mat(0xb9ad94);
+  roadSurface(3,38,pathMat,0,.095,0,1,8).name='Park Main Walkway';
+  roadSurface(38,3,pathMat,0,.098,0,8,1).name='Park Cross Walkway';
+  const fountainBase=new THREE.Mesh(new THREE.CylinderGeometry(4.2,4.5,.45,24),mat(0xaaa99e));
+  fountainBase.position.set(0,.32,0);fountainBase.name='Central Park Fountain';scene.add(fountainBase);
+  const fountainWater=new THREE.Mesh(new THREE.CylinderGeometry(3.65,3.65,.08,24),new THREE.MeshStandardMaterial({color:0x438fa4,roughness:.2}));
+  fountainWater.position.set(0,.57,0);fountainWater.name='Fountain Water';fountainWater.userData.editorCollision=false;scene.add(fountainWater);
+  const parkTreeGeo=new THREE.CylinderGeometry(.22,.32,2.7,7),parkCrownGeo=new THREE.SphereGeometry(1.7,9,7);
+  const parkTrunks=new THREE.InstancedMesh(parkTreeGeo,mat(0x59452f),12),parkCrowns=new THREE.InstancedMesh(parkCrownGeo,mat(0x356342),12);
+  let ti=0;for(let x=-15;x<=15;x+=10)for(let z=-15;z<=15;z+=10){if(Math.abs(x)<7&&Math.abs(z)<7)continue;
+    const m=new THREE.Matrix4().makeTranslation(x,1.4,z);parkTrunks.setMatrixAt(ti,m);
+    parkCrowns.setMatrixAt(ti,new THREE.Matrix4().makeTranslation(x,4,z));ti++;
+  }
+  parkTrunks.count=ti;parkCrowns.count=ti;parkTrunks.name='Central Park Tree Trunks';parkCrowns.name='Central Park Tree Canopies';parkTrunks.userData.editorCollision=false;parkCrowns.userData.editorCollision=false;scene.add(parkTrunks,parkCrowns);
+  // Compact working waterfront with a quay, cargo stacks and mooring piers.
+  const quay=box(42,.65,82,mat(0x777a76),350,.12,110,false);quay.name='Harbour Quay';quay.userData.editorCollision=false;
+  const dockMat=mat(0x594d3c);
+  for(const z of [78,108,138]){
+    const pier=box(52,.35,4,dockMat,380,.18,z,false);pier.name='Harbour Pier';pier.userData.editorCollision=false;
+  }
+  const cargoMats=[mat(0x9a4937),mat(0x315b70),mat(0x9a793c),mat(0x4d6751)];
+  for(let i=0;i<12;i++){
+    const x=334+(i%4)*8,z=82+Math.floor(i/4)*15;
+    const cargo=box(7,2.6,2.8,cargoMats[i%cargoMats.length],x,1.75,z,false);cargo.name='Harbour Cargo Container';cargo.userData.editorCollision=false;
+  }
+  // Small marina boats are lightweight visual props.
+  for(let i=0;i<3;i++){
+    const boat=box(10,.65,2.8,mat(0xe0ded5),390,.22,80+i*27,false);boat.name='Harbour Boat';boat.userData.editorCollision=false;
+  }
+}
 const solidColliders=[];
 const cameraBlockers=[];
 function addCollider(x,z,halfX,halfZ){solidColliders.push({minX:x-halfX,maxX:x+halfX,minZ:z-halfZ,maxZ:z+halfZ});}
