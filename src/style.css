@@ -62,3 +62,14 @@
 #world-editor .we-vector{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
 #world-editor .we-vector label{display:grid;gap:3px;color:#aebbc3;font-size:8px}
 #world-editor .we-vector input{padding:7px 3px}
+
+/* Expanded game-engine-style editor panels */
+#world-editor .we-add{grid-template-columns:repeat(4,minmax(0,1fr))}
+#world-editor .we-material{display:grid;gap:7px;padding:9px;background:#0b1218;border:1px solid #ffffff18;border-radius:5px}
+#world-editor .we-material label,#world-editor .we-range{display:grid;grid-template-columns:1fr auto;align-items:center;gap:8px;color:#bdc8ce;font-size:9px}
+#world-editor .we-material input[type=color]{width:42px;height:24px;padding:1px;border:1px solid #ffffff30;background:#101820}
+#world-editor .we-material input[type=range],#world-editor .we-range input{width:100%;accent-color:#e6b85c}
+#world-editor .we-range{grid-template-columns:75px 1fr;margin:7px 0}
+#world-editor .we-panel{width:315px}
+#world-editor .we-hierarchy{max-height:155px}
+@media(max-width:700px){#world-editor .we-panel{width:min(315px,calc(100% - 20px))}}
