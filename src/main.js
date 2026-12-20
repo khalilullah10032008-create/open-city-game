@@ -82,7 +82,7 @@ const heightAt=(x=0,z=0)=>worldEditor ? worldEditor.getTerrainHeight(x,z) : 0; /
     if(ix<cols&&iz<rows){const a=iz*(cols+1)+ix,b=a+1,d=a+cols+1,e=d+1;indices.push(a,d,b,b,d,e);}
   }
   const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));geo.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));geo.setIndex(indices);geo.computeVertexNormals();
-  const terrain=new THREE.Mesh(geo,new THREE.MeshStandardMaterial({vertexColors:true,roughness:1,flatShading:true}));terrain.position.y=-.08;terrain.receiveShadow=true;scene.add(terrain);
+  const terrain=new THREE.Mesh(geo,new THREE.MeshStandardMaterial({vertexColors:true,roughness:1,flatShading:true}));terrain.name='Main Editable Terrain';terrain.userData.editorTerrain=true;terrain.userData.editorTerrainSize=[width,depth];terrain.userData.editorTerrainSegments=140;terrain.userData.editorCollision=false;terrain.position.y=-.08;terrain.receiveShadow=true;scene.add(terrain);
 }
 // Forest belts: instanced trees keep draw calls low.
 {
@@ -97,12 +97,12 @@ const heightAt=(x=0,z=0)=>worldEditor ? worldEditor.getTerrainHeight(x,z) : 0; /
     m.makeScale(scale,scale,scale).setPosition(x,y+4.5*scale,z);trunks.setMatrixAt(n,m);
     m.makeScale(scale,scale,scale).setPosition(x,y+15*scale,z);leaves.setMatrixAt(n,m);n++;
   }
-  trunks.count=n;leaves.count=n;scene.add(trunks,leaves);
+  trunks.count=n;leaves.count=n;const forestGroup=new THREE.Group();forestGroup.name='Forest Trees';forestGroup.userData.editorCollision=false;forestGroup.add(trunks,leaves);scene.add(forestGroup);
 }
 // A winding blue river through the forest and into the sea.
 {
   const riverCurve=new THREE.CatmullRomCurve3([new THREE.Vector3(-285,1,-430),new THREE.Vector3(-310,1,-300),new THREE.Vector3(-250,1,-180),new THREE.Vector3(-300,1,-45),new THREE.Vector3(-255,1,90),new THREE.Vector3(-330,1,235),new THREE.Vector3(-280,1,420)]);
-  const river=new THREE.Mesh(new THREE.TubeGeometry(riverCurve,100,8,8,false),new THREE.MeshStandardMaterial({color:0x287d9b,roughness:.22,metalness:.12}));scene.add(river);
+  const river=new THREE.Mesh(new THREE.TubeGeometry(riverCurve,100,8,8,false),new THREE.MeshStandardMaterial({color:0x287d9b,roughness:.22,metalness:.12}));river.name='Blue Water River';river.userData.editorCollision=false;scene.add(river);
 }
 function makeRoadSurfaceMaterial(baseColor=0x292d30){
   const canvas=document.createElement('canvas');canvas.width=canvas.height=512;
