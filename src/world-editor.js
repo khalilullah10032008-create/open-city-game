@@ -550,24 +550,30 @@ export function createWorldEditor(scene, camera, renderer, notify = () => {}) {
   }
 
   function sculptAt(event) {
-    if (!active || !sculptEnabled || !selected?.userData.editorTerrain || event.button !== 0 || transform.dragging) return false;
+    const leftPressed = event.type === 'pointerdown' ? event.button === 0 : !!(event.buttons & 1);
+    if (!active || (!sculptEnabled && !terrainPaintMode) || !selected?.userData.editorTerrain || !leftPressed || transform.dragging) return false;
     const rect = renderer.domElement.getBoundingClientRect();
+    if (!rect.width || !rect.height) return false;
     pointer.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
     pointer.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
     raycaster.setFromCamera(pointer, camera);
-    const hit = raycaster.intersectObject(selected, false)[0];
+    const hit = raycaster.intersectObject(selected, true)[0];
     if (!hit) { brushHelper.visible = false; return false; }
     brushHelper.visible = true;
     brushHelper.position.copy(hit.point).add(new THREE.Vector3(0, 0.035, 0));
-    const brushSize = Number($('#we-brush-size').value);
-    brushHelper.scale.setScalar(brushSize);
-    if (event.type === 'pointerdown') historyMark();
-    const geometry = selected.geometry;
-    if (terrainPaintMode) { paintTerrain(hit.uv); return true; }
-    const position = geometry.attributes.position;
-    const point = selected.worldToLocal(hit.point.clone());
     const radius = Number($('#we-brush-size').value);
-    const strength = Number($('#we-brush-strength').value) * sculptDirection * 0.12;
+    brushHelper.scale.setScalar(radius);
+    if (event.type === 'pointerdown') historyMark();
+    if (terrainPaintMode) {
+      if (hit.uv) paintTerrain(hit.uv);
+      return true;
+    }
+    const geometry = hit.object?.geometry || selected.geometry;
+    const position = geometry?.attributes?.position;
+    if (!position) return false;
+    const targetObject = hit.object || selected;
+    const point = targetObject.worldToLocal(hit.point.clone());
+    const strength = Number($('#we-brush-strength').value) * sculptDirection * 0.45;
     for (let i = 0; i < position.count; i++) {
       const dx = position.getX(i) - point.x;
       const dz = position.getZ(i) - point.z;
@@ -581,6 +587,7 @@ export function createWorldEditor(scene, camera, renderer, notify = () => {}) {
     geometry.computeVertexNormals();
     geometry.computeBoundingBox();
     geometry.computeBoundingSphere();
+    targetObject.updateMatrixWorld(true);
     selected.updateMatrixWorld(true);
     boxHelper.setFromObject(selected);
     return true;
@@ -759,7 +766,14 @@ export function createWorldEditor(scene, camera, renderer, notify = () => {}) {
     catch (error) { setStatus('Import failed: ' + error.message); }
     event.target.value = '';
   });
-  renderer.domElement.addEventListener('pointerdown', event => { if (sculptAt(event)) { event.preventDefault(); setStatus('Terrain sculpted'); } });
+  renderer.domElement.addEventListener('pointerdown', event => {
+    if (!active || (!sculptEnabled && !terrainPaintMode) || !selected?.userData.editorTerrain || event.button !== 0) return;
+    if (sculptAt(event)) {
+      event.preventDefault();
+      event.stopPropagation();
+      setStatus(terrainPaintMode ? 'Terrain painted' : (sculptDirection > 0 ? 'Terrain raised' : 'Terrain lowered'));
+    }
+  }, true);
   renderer.domElement.addEventListener('pointermove', event => {
     if (!active || !selected?.userData.editorTerrain || (!sculptEnabled && !terrainPaintMode)) return;
     const rect = renderer.domElement.getBoundingClientRect();
@@ -769,7 +783,9 @@ export function createWorldEditor(scene, camera, renderer, notify = () => {}) {
     const hit = raycaster.intersectObject(selected, false)[0];
     if (hit) { brushHelper.visible = true; brushHelper.position.copy(hit.point).add(new THREE.Vector3(0, 0.035, 0)); brushHelper.scale.setScalar(Number($('#we-brush-size').value)); }
     else brushHelper.visible = false;
-    if ((event.buttons & 1) && (sculptEnabled || terrainPaintMode)) { sculptAt(event); event.preventDefault(); }
+    if ((event.buttons & 1) && (sculptEnabled || terrainPaintMode)) {
+      if (sculptAt(event)) event.preventDefault();
+    }
   });
   renderer.domElement.addEventListener('click', pick);
   addEventListener('keydown', event => {
