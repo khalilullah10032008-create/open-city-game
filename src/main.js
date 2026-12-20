@@ -164,12 +164,24 @@ function carCompoundHitsBox(object,b){
   for(const x of [-.78,0,.78]){add(x,-2.12,.32);add(x,2.12,.32);}
   return circles.some(p=>circleHitsBox(p.x,p.z,p.r,b));
 }
-function collidesAt(x,z,radius,object=null){
+function collidesAt(x,z,radius,object=null,fromX=null,fromZ=null){
   if(object&&radius>1){
     const testObject={position:{x,z},rotation:object.rotation};
     return solidColliders.some(b=>carCompoundHitsBox(testObject,b));
   }
-  return solidColliders.some(b=>circleHitsBox(x,z,radius,b));
+  return solidColliders.some(b=>{
+    if(!circleHitsBox(x,z,radius,b))return false;
+    // If the player is already overlapping a collider, allow movement that
+    // increases distance from its centre so a bad spawn/placed object cannot
+    // trap the player permanently inside its collision bounds.
+    if(fromX!==null&&fromZ!==null&&circleHitsBox(fromX,fromZ,radius,b)){
+      const cx=(b.minX+b.maxX)/2,cz=(b.minZ+b.maxZ)/2;
+      const oldD=(fromX-cx)*(fromX-cx)+(fromZ-cz)*(fromZ-cz);
+      const newD=(x-cx)*(x-cx)+(z-cz)*(z-cz);
+      if(newD>oldD+1e-7)return false;
+    }
+    return true;
+  });
 }
 function moveWithCollision(object,dx,dz,radius,collisionObject=null){
   // Continuous movement checks the live, deformed triangle terrain.
@@ -180,13 +192,13 @@ function moveWithCollision(object,dx,dz,radius,collisionObject=null){
   for(let i=0;i<steps;i++){
     const nx=object.position.x+sx,nz=object.position.z+sz;
     const currentY=terrainHeight(object.position.x,object.position.z),nextY=terrainHeight(nx,nz);
-    if(Math.abs(nextY-currentY)<=maxTerrainStep&&!collidesAt(nx,nz,radius,collisionObject)){
+    if(Math.abs(nextY-currentY)<=maxTerrainStep&&!collidesAt(nx,nz,radius,collisionObject,object.position.x,object.position.z)){
       object.position.x=nx;object.position.z=nz;
     }else{
       blocked=true;
       const xY=terrainHeight(nx,object.position.z),zY=terrainHeight(object.position.x,nz);
-      if(Math.abs(xY-currentY)<=maxTerrainStep&&!collidesAt(nx,object.position.z,radius,collisionObject))object.position.x=nx;
-      else if(Math.abs(zY-currentY)<=maxTerrainStep&&!collidesAt(object.position.x,nz,radius,collisionObject))object.position.z=nz;
+      if(Math.abs(xY-currentY)<=maxTerrainStep&&!collidesAt(nx,object.position.z,radius,collisionObject,object.position.x,object.position.z))object.position.x=nx;
+      else if(Math.abs(zY-currentY)<=maxTerrainStep&&!collidesAt(object.position.x,nz,radius,collisionObject,object.position.x,object.position.z))object.position.z=nz;
       else break;
     }
   }
