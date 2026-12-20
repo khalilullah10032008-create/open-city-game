@@ -26,14 +26,19 @@ async function storeAsset(key, blob) {
   db.close();
 }
 async function readAsset(key) {
-  const db = await openAssetDB();
-  const blob = await new Promise((resolve, reject) => {
-    const request = db.transaction(ASSET_STORE).objectStore(ASSET_STORE).get(key);
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error);
-  });
-  db.close();
-  return blob;
+  try {
+    const db = await openAssetDB();
+    const blob = await new Promise((resolve, reject) => {
+      const request = db.transaction(ASSET_STORE).objectStore(ASSET_STORE).get(key);
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    db.close();
+    if (blob) return blob;
+  } catch (error) { console.warn('Browser asset cache unavailable', error); }
+  const response = await fetch('/editor-assets/' + encodeURIComponent(key) + '.glb');
+  if (!response.ok) throw new Error('Saved model file was not found in public/editor-assets');
+  return response.blob();
 }
 
 export function createWorldEditor(scene, camera, renderer, notify = () => {}) {
@@ -101,8 +106,8 @@ export function createWorldEditor(scene, camera, renderer, notify = () => {}) {
     '<div class="we-vector-title">SCALE</div><div class="we-vector"><label>X<input data-vector="scale" data-axis="0" type="number" step="0.1" disabled></label><label>Y<input data-vector="scale" data-axis="1" type="number" step="0.1" disabled></label><label>Z<input data-vector="scale" data-axis="2" type="number" step="0.1" disabled></label></div>',
     '</div>',
     '<div class="we-tools"><button id="we-focus" disabled>Focus</button><button id="we-delete" class="danger" disabled>Delete selected object</button></div>',
-    '<div class="we-section-title">UPLOAD MODEL</div><div class="we-actions"><button id="we-upload" class="primary">Upload 3D model (.glb)</button><input id="we-upload-file" type="file" accept=".glb,model/gltf-binary" hidden></div><p class="we-help">Upload a GLB model from your PC. Uploaded models are saved in this browser.</p>',
-    '<div class="we-section-title">WORLD FILE</div><div class="we-actions"><button id="we-save" class="primary">Save changes</button><button id="we-export">Export JSON</button><button id="we-import">Import JSON</button><input id="we-file" type="file" accept=".json,application/json" hidden></div>',
+    '<div class="we-section-title">UPLOAD MODEL</div><div class="we-actions"><button id="we-upload" class="primary">Upload 3D model (.glb)</button><input id="we-upload-file" type="file" accept=".glb,model/gltf-binary" hidden></div><p class="we-help">When using the local editor, uploaded GLB files are saved in the game folder.</p>',
+    '<div class="we-section-title">WORLD FILE</div><div class="we-actions"><button id="we-save" class="primary">Save to game folder</button><button id="we-export">Export JSON</button><button id="we-import">Import JSON</button><input id="we-file" type="file" accept=".json,application/json" hidden></div>',
     '<p class="we-help">Click an object to select it. Drag the gizmo to edit. Right-drag to orbit · Wheel to zoom · F2 to exit.</p>',
     '</section>'
   ].join('');
@@ -440,12 +445,20 @@ export function createWorldEditor(scene, camera, renderer, notify = () => {}) {
     }
   }
 
-  function saveLocal() {
+  async function saveLocal() {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(saveData()));
-      setStatus('Saved in this browser');
-      notify('World editor · Changes saved');
-    } catch (error) { setStatus('Could not save: ' + error.message); }
+      const data = JSON.stringify(saveData(), null, 2);
+      const response = await fetch('/__open-city/world', {
+        method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: data
+      });
+      if (!response.ok) throw new Error(await response.text());
+      localStorage.setItem(STORAGE_KEY, data);
+      setStatus('Saved to game folder · worlds/open-city-world.json');
+      notify('OPEN CITY · World saved to game folder');
+    } catch (error) {
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(saveData())); } catch {}
+      setStatus('Folder save unavailable. Start with npm run start:local. ' + error.message);
+    }
   }
 
   function downloadJson() {
@@ -468,6 +481,8 @@ export function createWorldEditor(scene, camera, renderer, notify = () => {}) {
     try {
       const assetId = 'upload-' + Date.now() + '-' + Math.floor(Math.random() * 100000);
       await storeAsset(assetId, file);
+      const folderSave = await fetch('/__open-city/asset/' + encodeURIComponent(assetId), { method: 'PUT', body: file });
+      if (!folderSave.ok) throw new Error('Could not save model into game folder. Start the local editor with npm run start:local.');
       const buffer = await file.arrayBuffer();
       gltfLoader.parse(buffer, '', gltf => {
         const object = gltf.scene;
@@ -797,10 +812,22 @@ export function createWorldEditor(scene, camera, renderer, notify = () => {}) {
     if (event.code === 'Escape') toggle(false);
   });
 
-  try {
-    const saved = localStorage.getItem(STORAGE_KEY);
-    if (saved) applyData(JSON.parse(saved));
-  } catch (error) { console.warn('OPEN CITY world editor: saved changes could not be loaded', error); }
+  (async () => {
+    try {
+      const response = await fetch('/__open-city/world', { cache: 'no-store' });
+      if (response.ok) {
+        const data = await response.json();
+        applyData(data);
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+        setStatus('Loaded world from game folder');
+        return;
+      }
+    } catch (error) { console.warn('Could not load folder world file', error); }
+    try {
+      const saved = localStorage.getItem(STORAGE_KEY);
+      if (saved) applyData(JSON.parse(saved));
+    } catch (error) { console.warn('OPEN CITY world editor: saved changes could not be loaded', error); }
+  })();
 
   return {
     get isActive() { return active; },
