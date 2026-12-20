@@ -81,7 +81,7 @@ const heightAt=(x=0,z=0)=>worldEditor ? worldEditor.getTerrainHeight(x,z) : 0; /
     c.multiplyScalar(variation);colors.push(c.r,c.g,c.b);
     if(ix<cols&&iz<rows){const a=iz*(cols+1)+ix,b=a+1,d=a+cols+1,e=d+1;indices.push(a,d,b,b,d,e);}
   }
-  const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));geo.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));geo.setIndex(indices);geo.computeVertexNormals();
+  const geo=new THREE.BufferGeometry();geo.parameters={width, height:depth, widthSegments:cols, heightSegments:rows};geo.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));geo.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));geo.setIndex(indices);geo.computeVertexNormals();
   const terrain=new THREE.Mesh(geo,new THREE.MeshStandardMaterial({vertexColors:true,roughness:1,flatShading:true}));terrain.name='Main Editable Terrain';terrain.userData.editorTerrain=true;terrain.userData.editorTerrainSize=[width,depth];terrain.userData.editorTerrainSegments=140;terrain.userData.editorCollision=false;terrain.position.y=-.08;terrain.receiveShadow=true;scene.add(terrain);
 }
 // Forest belts: instanced trees keep draw calls low.
