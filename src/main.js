@@ -137,21 +137,6 @@ const solidColliders=[];
 const cameraBlockers=[];
 function addCollider(x,z,halfX,halfZ){solidColliders.push({minX:x-halfX,maxX:x+halfX,minZ:z-halfZ,maxZ:z+halfZ});}
 function circleHitsBox(x,z,radius,b){
-  if(b.shape==='sphere'){
-    const dx=x-(b.centerX??((b.minX+b.maxX)/2)),dz=z-(b.centerZ??((b.minZ+b.maxZ)/2));
-    const other=b.radius??Math.max(b.maxX-b.minX,b.maxZ-b.minZ)/2;
-    return dx*dx+dz*dz<(radius+other)*(radius+other);
-  }
-  if(b.shape==='capsule'){
-    const cx=b.centerX??((b.minX+b.maxX)/2),cz=b.centerZ??((b.minZ+b.maxZ)/2);
-    const half=b.halfLength??0, yaw=b.yaw||0;
-    const ax=cx-Math.sin(yaw)*half,az=cz-Math.cos(yaw)*half;
-    const bx=cx+Math.sin(yaw)*half,bz=cz+Math.cos(yaw)*half;
-    const vx=bx-ax,vz=bz-az,len=vx*vx+vz*vz;
-    const t=len?THREE.MathUtils.clamp(((x-ax)*vx+(z-az)*vz)/len,0,1):0;
-    const dx=x-(ax+t*vx),dz=z-(az+t*vz);
-    return dx*dx+dz*dz<(radius+(b.radius||.5))**2;
-  }
   const px=THREE.MathUtils.clamp(x,b.minX,b.maxX),pz=THREE.MathUtils.clamp(z,b.minZ,b.maxZ);
   return (x-px)*(x-px)+(z-pz)*(z-pz)<radius*radius;
 }
