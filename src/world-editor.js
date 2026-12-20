@@ -805,16 +805,31 @@ export function createWorldEditor(scene, camera, renderer, notify = () => {}) {
   return {
     get isActive() { return active; },
     getTerrainHeight(x, z) {
+      // Triangle-accurate terrain contact: raycast the live, deformed terrain
+      // geometry so hills and valleys are followed instead of using an AABB.
       const terrains = [...createdObjects.values()].filter(object => object.userData.editorTerrain && object.visible);
       if (!terrains.length) return 0;
-      const down = new THREE.Raycaster(new THREE.Vector3(x, 500, z), new THREE.Vector3(0, -1, 0), 0, 1000);
-      const hits = down.intersectObjects(terrains, false);
+      for (const terrain of terrains) terrain.updateMatrixWorld(true);
+      const down = new THREE.Raycaster(new THREE.Vector3(x, 10000, z), new THREE.Vector3(0, -1, 0), 0, 20000);
+      const hits = down.intersectObjects(terrains, true);
       return hits.length ? hits[0].point.y : 0;
+    },
+    getTerrainSurface(x, z) {
+      // Expose the exact triangle hit and normal for grounded actors and vehicles.
+      const terrains = [...createdObjects.values()].filter(object => object.userData.editorTerrain && object.visible);
+      if (!terrains.length) return null;
+      for (const terrain of terrains) terrain.updateMatrixWorld(true);
+      const down = new THREE.Raycaster(new THREE.Vector3(x, 10000, z), new THREE.Vector3(0, -1, 0), 0, 20000);
+      const hit = down.intersectObjects(terrains, true)[0];
+      if (!hit) return null;
+      return { height: hit.point.y, point: hit.point.clone(), normal: hit.face ? hit.face.normal.clone().transformDirection(hit.object.matrixWorld) : new THREE.Vector3(0, 1, 0), object: hit.object };
     },
     getCollisionBounds() {
       const bounds = [];
       for (const object of createdObjects.values()) {
-        if (!object.userData.editorCollision) continue;
+        // Terrain collision is handled by its real triangles in getTerrainHeight,
+        // never by a rectangular box collider.
+        if (object.userData.editorTerrain || !object.userData.editorCollision) continue;
         const box = new THREE.Box3().setFromObject(object);
         if (box.isEmpty()) continue;
         const custom = object.userData.editorCollider;
