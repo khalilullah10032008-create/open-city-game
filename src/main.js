@@ -172,24 +172,27 @@ function collidesAt(x,z,radius,object=null){
   return solidColliders.some(b=>circleHitsBox(x,z,radius,b));
 }
 function moveWithCollision(object,dx,dz,radius,collisionObject=null){
-  // Continuous substeps with a compound car shape or rounded player shape.
-  const distance=Math.hypot(dx,dz),steps=Math.max(1,Math.ceil(distance/.12));
-  const sx=dx/steps,sz=dz/steps;
+  // Continuous movement checks the live, deformed triangle terrain.
+  const steps=Math.max(1,Math.ceil(Math.hypot(dx,dz)/.12)),sx=dx/steps,sz=dz/steps;
+  const terrainHeight=(x,z)=>worldEditor?.getTerrainHeight?worldEditor.getTerrainHeight(x,z):0;
+  const maxTerrainStep=radius>1?.48:.34;
   let blocked=false;
   for(let i=0;i<steps;i++){
     const nx=object.position.x+sx,nz=object.position.z+sz;
-    if(!collidesAt(nx,nz,radius,collisionObject)){
+    const currentY=terrainHeight(object.position.x,object.position.z),nextY=terrainHeight(nx,nz);
+    if(Math.abs(nextY-currentY)<=maxTerrainStep&&!collidesAt(nx,nz,radius,collisionObject)){
       object.position.x=nx;object.position.z=nz;
     }else{
       blocked=true;
-      // Slide along a wall when only one movement axis is clear.
-      if(!collidesAt(nx,object.position.z,radius,collisionObject))object.position.x=nx;
-      else if(!collidesAt(object.position.x,nz,radius,collisionObject))object.position.z=nz;
+      const xY=terrainHeight(nx,object.position.z),zY=terrainHeight(object.position.x,nz);
+      if(Math.abs(xY-currentY)<=maxTerrainStep&&!collidesAt(nx,object.position.z,radius,collisionObject))object.position.x=nx;
+      else if(Math.abs(zY-currentY)<=maxTerrainStep&&!collidesAt(object.position.x,nz,radius,collisionObject))object.position.z=nz;
       else break;
     }
   }
   return blocked;
 }
+
 function box(w,h,d,material,x,y,z,shadow=true){const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),material);m.position.set(x,y,z);m.castShadow=shadow;m.receiveShadow=true;scene.add(m);return m;}
 // City blocks and broad intersecting roads
 for(let i=-4;i<=4;i++){
