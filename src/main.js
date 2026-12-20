@@ -2,9 +2,11 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { FBXLoader } from 'three/addons/loaders/FBXLoader.js';
 import './style.css';
+import { createWorldEditor } from './world-editor.js';
 
 const app = document.querySelector('#app');
 const scene = new THREE.Scene();
+let worldEditor = null;
 scene.background = new THREE.Color(0x9bb9ca);
 scene.fog = new THREE.Fog(0x9bb9ca, 75, 260);
 const camera = new THREE.PerspectiveCamera(65, innerWidth / innerHeight, 0.1, 500);
@@ -1342,7 +1344,17 @@ const keys={};let driving=false,firstPerson=false,heading=0,camYaw=0,camPitch=.2
 const vehicles=[{id:'compact',name:'COMPACT',object:car,wheels:carWheels,speed:0,radius:1.25}];let activeVehicle=null;
 const toast=document.querySelector('#toast'),mode=document.querySelector('#mode'),speedEl=document.querySelector('#speed'),crosshair=document.querySelector('#crosshair');
 let toastTimer;function notify(s){toast.textContent=s;toast.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>toast.classList.remove('show'),1900);}
-addEventListener('keydown',e=>{if(e.code==='Space'){e.preventDefault();if(!driving&&!insideShop&&player.position.y<=heightAt(player.position.x,player.position.z)+0.001){player.userData.jumpVelocity=9.5;player.userData.jumpForwardVelocity=5.0;notify('Jump!');}}keys[e.code]=true;if(e.code==='KeyV'){firstPerson=!firstPerson;notify(firstPerson?'FIRST-PERSON CAMERA':'THIRD-PERSON CAMERA');}if(e.code==='KeyE'){if(insideShop){insideShop=false;if(activeShopEntrance)player.position.set(activeShopEntrance.x,0,activeShopEntrance.z+1.4);activeShopEntrance=null;notify('You left the shop');}else if(!driving&&shopEntrances.some(shop=>Math.hypot(player.position.x-shop.x,player.position.z-shop.z)<3.2)){activeShopEntrance=shopEntrances[0];insideShop=true;player.position.set(mainShop.x,0,mainShop.z+mainShop.d/2-2.0);player.rotation.y=Math.PI;notify('Welcome to the shop · Explore inside');}else if(!driving){const nearest=vehicles.map(v=>({v,d:player.position.distanceTo(v.object.position)})).sort((a,b)=>a.d-b.d)[0];if(nearest&&nearest.d<5.5){activeVehicle=nearest.v;driving=true;firstPerson=false;camYaw=0;camPitch=.24;cameraSafeDistance=0;notify('Entered '+activeVehicle.name+' · Press E to exit');}}else if(driving&&activeVehicle){const v=activeVehicle;driving=false;activeVehicle=null;player.position.copy(v.object.position).add(new THREE.Vector3(2,0,0));notify('You left the vehicle');}}});
+worldEditor=createWorldEditor(scene,camera,renderer,notify);
+const editorColliderStart=solidColliders.length;
+let editorColliderFrame=0;
+function syncEditorColliders(){
+  if(++editorColliderFrame%4!==0)return;
+  solidColliders.length=editorColliderStart;
+  for(const bounds of worldEditor.getCollisionBounds()){
+    solidColliders.push({minX:bounds.minX,maxX:bounds.maxX,minZ:bounds.minZ,maxZ:bounds.maxZ,shape:bounds.shape,centerX:bounds.centerX,centerZ:bounds.centerZ,radius:bounds.radius,halfLength:bounds.halfLength,yaw:bounds.yaw});
+  }
+}
+addEventListener('keydown',e=>{if(worldEditor.isActive)return;if(e.code==='Space'){e.preventDefault();if(!driving&&!insideShop&&player.position.y<=heightAt(player.position.x,player.position.z)+0.001){player.userData.jumpVelocity=9.5;player.userData.jumpForwardVelocity=5.0;notify('Jump!');}}keys[e.code]=true;if(e.code==='KeyV'){firstPerson=!firstPerson;notify(firstPerson?'FIRST-PERSON CAMERA':'THIRD-PERSON CAMERA');}if(e.code==='KeyE'){if(insideShop){insideShop=false;if(activeShopEntrance)player.position.set(activeShopEntrance.x,0,activeShopEntrance.z+1.4);activeShopEntrance=null;notify('You left the shop');}else if(!driving&&shopEntrances.some(shop=>Math.hypot(player.position.x-shop.x,player.position.z-shop.z)<3.2)){activeShopEntrance=shopEntrances[0];insideShop=true;player.position.set(mainShop.x,0,mainShop.z+mainShop.d/2-2.0);player.rotation.y=Math.PI;notify('Welcome to the shop · Explore inside');}else if(!driving){const nearest=vehicles.map(v=>({v,d:player.position.distanceTo(v.object.position)})).sort((a,b)=>a.d-b.d)[0];if(nearest&&nearest.d<5.5){activeVehicle=nearest.v;driving=true;firstPerson=false;camYaw=0;camPitch=.24;cameraSafeDistance=0;notify('Entered '+activeVehicle.name+' · Press E to exit');}}else if(driving&&activeVehicle){const v=activeVehicle;driving=false;activeVehicle=null;player.position.copy(v.object.position).add(new THREE.Vector3(2,0,0));notify('You left the vehicle');}}});
 addEventListener('keyup',e=>keys[e.code]=false);
 assetLoader.load('/models/v12-goblin-compatible.glb',(gltf)=>{
  const goblin=new THREE.Group();goblin.position.set(-8,0,4);scene.add(goblin);
@@ -1422,7 +1434,7 @@ assetLoader.load('/models/v12-goblin-compatible.glb',(gltf)=>{
  console.info('V12 Goblin loaded; tire meshes:',wheels.length,'main body materials recoloured:',recoloredBodyMaterials);console.table(goblinMaterialReport);notify('V12 Goblin ready · Press E near it');
 },undefined,error=>console.error('V12 Goblin load failed',error));
 
-addEventListener('keydown',e=>{if(e.repeat)return;if(e.code==='KeyQ')switchWeapon();if(e.code==='KeyR')reloadWeapon();});
+addEventListener('keydown',e=>{if(e.repeat||worldEditor.isActive)return;if(e.code==='KeyQ')switchWeapon();if(e.code==='KeyR')reloadWeapon();});
 renderer.domElement.addEventListener('pointerdown',e=>{dragging=true;lastX=e.clientX;lastY=e.clientY;renderer.domElement.setPointerCapture(e.pointerId);});
 renderer.domElement.addEventListener('pointerup',()=>dragging=false);
 renderer.domElement.addEventListener('click',e=>{if(e.button===0)fireWeapon();});
@@ -1449,6 +1461,9 @@ function placeCameraWithCollision(target,desired,dt){
   camera.position.copy(target).addScaledVector(cameraDirection,Math.min(cameraSafeDistance,desiredDistance,wantedDistance));
 }
 function animate(){requestAnimationFrame(animate);const dt=Math.min(clock.getDelta(),.04);
+ syncEditorColliders();
+ if(worldEditor.isActive){worldEditor.update(dt);renderer.render(scene,camera);return;}
+
  if(playerMixer)playerMixer.update(dt);
  // Complete weapon reloads and fade temporary shot tracers.
  if(reloading&&performance.now()>=reloadEnds){const w=weaponData[weaponIndex];w.ammo=w.capacity;reloading=false;updateWeaponHud();notify('Reload complete');}
