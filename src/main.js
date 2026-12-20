@@ -92,7 +92,7 @@ let terrain=null;
     if(ix<cols&&iz<rows){const a=iz*(cols+1)+ix,b=a+1,d=a+cols+1,e=d+1;indices.push(a,d,b,b,d,e);}
   }
   const geo=new THREE.BufferGeometry();geo.parameters={width, height:depth, widthSegments:cols, heightSegments:rows};geo.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));geo.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));geo.setIndex(indices);geo.computeVertexNormals();
-  terrain=new THREE.Mesh(geo,new THREE.MeshStandardMaterial({vertexColors:true,roughness:1,flatShading:true}));terrain.name='Main Editable Terrain';terrain.userData.editorTerrain=true;terrain.userData.editorTerrainSize=[width,depth];terrain.userData.editorTerrainSegments=1024;terrain.userData.editorCollision=false;terrain.position.y=-.08;terrain.receiveShadow=true;scene.add(terrain);
+  terrain=new THREE.Mesh(geo,new THREE.MeshStandardMaterial({vertexColors:true,roughness:1,flatShading:false}));terrain.name='Main Editable Terrain';terrain.userData.editorTerrain=true;terrain.userData.editorTerrainSize=[width,depth];terrain.userData.editorTerrainSegments=1024;terrain.userData.editorCollision=false;terrain.position.y=-.08;terrain.receiveShadow=true;scene.add(terrain);
 }
 // Forest belts: instanced trees keep draw calls low.
 {
@@ -733,18 +733,6 @@ function animateKhalilSkeleton(dt,state,phase,idleTime,upperBodyOnly=false){
     bone.quaternion.slerp(target,1-Math.exp(18*dt));
   }
 }
-// Inspect the downloaded Mixamo idle FBX before binding it to Cool Man.
-// This diagnostic does not alter the current character or its working walk action.
-const idleFbxLoader=new FBXLoader();
-idleFbxLoader.load('/models/CoolMan_Idle.fbx',(idleFbx)=>{
-  const clips=idleFbx.animations||[];
-  console.info('Cool Man idle FBX loaded; clips:',clips.map(clip=>({name:clip.name,duration:clip.duration,tracks:clip.tracks.length})));
-  if(clips[0])console.info('Cool Man idle FBX track names:',clips[0].tracks.map(track=>track.name));
-  const sourceBones=[];
-  idleFbx.traverse(node=>{if(node.isBone)sourceBones.push(node.name);});
-  console.info('Cool Man idle FBX bones:',sourceBones);
-},undefined,error=>console.error('Cool Man idle FBX load failed:',error));
-
 // Load Remy as the visible player character. Keep the existing player controller,
 // weapons, camera, collision and vehicle systems unchanged.
 const characterLoader=new FBXLoader();
@@ -787,7 +775,7 @@ characterLoader.load('/models/Remy.fbx',(avatar)=>{
       if(node.material){
         const mats=Array.isArray(node.material)?node.material:[node.material];
         for(const material of mats){
-          if(material){material.side=THREE.DoubleSide;material.needsUpdate=true;}
+          if(material){material.visible=true;material.side=THREE.DoubleSide;material.needsUpdate=true;}
         }
       }
     }
@@ -899,64 +887,33 @@ characterLoader.load('/models/Remy.fbx',(avatar)=>{
   loadRemyAnimation('Remy_Run.fbx','run');
   loadRemyAnimation('Remy_Jump.fbx','jump');
 
-  // Reuse the known working Cool Man walk clip only as a fallback if Remy Walk fails.
-  const walkSourceLoader=new GLTFLoader();
-  walkSourceLoader.load('/models/CoolMan.glb',(walkSource)=>{
-    const sourceClip=(walkSource.animations||[]).find(clip=>/walk|move/i.test(clip.name));
-    if(!sourceClip){console.warn('No existing walk clip found in CoolMan.glb');return;}
-    const clip=sourceClip.clone();
-    let mapped=0;
-    clip.tracks=clip.tracks.filter(track=>{
-      const dot=track.name.lastIndexOf('.');
-      if(dot<0)return false;
-      const property=track.name.slice(dot+1);
-      if(property!=='quaternion')return false;
-      const sourceName=track.name.slice(0,dot);
-      const targetName=remyBones.get(normalizeBoneName(sourceName));
-      if(!targetName)return false;
-      track.name=targetName+'.quaternion';
-      mapped++;
-      return true;
-    });
-    if(mapped){
-      clip.name='Remy_Walk';
-      playerActions.walk=playerMixer.clipAction(clip);
-      console.info('Remy walk animation retargeted:',mapped,'tracks');
-      if(playerAnimationState==='walk'||playerAnimationState==='run')playPlayerAnimation(playerAnimationState);
-    }else console.warn('Remy walk retarget failed: no matching Mixamo bones');
-  },undefined,error=>console.error('Cool Man walk source failed:',error));
-
-  // Retarget the existing Mixamo idle FBX to Remy's skeleton.
-  const idleFbxLoader=new FBXLoader();
-  idleFbxLoader.load('/models/CoolMan_Idle.fbx',(idleFbx)=>{
-    const sourceClip=idleFbx.animations&&idleFbx.animations[0];
-    if(!sourceClip){console.warn('Idle FBX contains no animation clip');return;}
-    const idleClip=sourceClip.clone();
-    let mapped=0,missing=0;
+  // Use an idle clip embedded in Remy.fbx; no Cool Man assets are loaded.
+  const remyIdleSource=(avatar.animations||[]).find(clip=>/idle|stand|breath/i.test(clip.name))||(avatar.animations||[])[0];
+  if(remyIdleSource){
+    const idleClip=remyIdleSource.clone();
+    let idleMapped=0;
     idleClip.tracks=idleClip.tracks.filter(track=>{
       const dot=track.name.lastIndexOf('.');
       if(dot<0||track.name.slice(dot+1)!=='quaternion')return false;
       const targetName=remyBones.get(normalizeBoneName(track.name.slice(0,dot)));
-      if(!targetName){missing++;return false;}
+      if(!targetName)return false;
       track.name=targetName+'.quaternion';
-      mapped++;
+      idleMapped++;
       return true;
     });
-    if(mapped){
+    if(idleMapped){
       idleClip.name='Remy_Idle';
       playerActions.idle=playerMixer.clipAction(idleClip);
-      playerActions.idle.setLoop(THREE.LoopRepeat,Infinity);
-      console.info('Remy idle animation retargeted:',{mappedTracks:mapped,unmatchedTracks:missing});
+      console.info('Remy embedded idle animation retargeted:',idleMapped,'tracks');
       if(playerAnimationState==='idle')playPlayerAnimation('idle');
-    }else console.warn('Remy idle retarget failed: no matching Mixamo bones');
-  },undefined,error=>console.error('Idle FBX load failed:',error));
-
+    }else console.warn('Remy embedded clips have no matching idle bone tracks');
+  }else console.warn('Remy.fbx has no embedded animation clips');
   avatar.visible=true;
   playerAvatar.visible=true;
   legacyPlayerVisual.visible=false;
   avatar.updateMatrixWorld(true);
   const remyFinalBounds=new THREE.Box3().setFromObject(avatar);
-  console.info('Remy final visible bounds:',remyFinalBounds.getSize(new THREE.Vector3()),'world position:',player.getWorldPosition(new THREE.Vector3()));
+  console.info('Remy final visible bounds:',remyFinalBounds.getSize(new THREE.Vector3()).toArray(),'model local position:',avatar.position.toArray(),'model scale:',avatar.scale.toArray(),'player world position:',player.getWorldPosition(new THREE.Vector3()).toArray(),'visible:',avatar.visible,'parent visible:',playerAvatar.visible);
   console.info('Remy character loaded; embedded clips:',(avatar.animations||[]).map(clip=>clip.name));
   notify('Remy character ready');
 },undefined,error=>{
