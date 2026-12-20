@@ -6,6 +6,7 @@ import { createWorldEditor } from './world-editor.js';
 
 const app = document.querySelector('#app');
 const scene = new THREE.Scene();
+let worldEditor = null;
 scene.background = new THREE.Color(0x9bb9ca);
 scene.fog = new THREE.Fog(0x9bb9ca, 75, 260);
 const camera = new THREE.PerspectiveCamera(65, innerWidth / innerHeight, 0.1, 500);
@@ -63,7 +64,7 @@ scene.background=new THREE.Color(0x9bb9ca);
 scene.fog=new THREE.Fog(0x9bb9ca,420,1500);
 // Shared flat ground height for roads, buildings, forests and vehicles.
 const islandWidth=1100,islandDepth=900;
-const heightAt=()=>0; // Flat, continuous ground: no mountain or coastal elevation.
+const heightAt=(x=0,z=0)=>worldEditor ? worldEditor.getTerrainHeight(x,z) : 0; // Sample sculpted editor terrain when present.
 // One continuous low-poly terrain mesh keeps the world lightweight.
 {
   const width=islandWidth,depth=islandDepth,cols=140,rows=116,positions=[],colors=[],indices=[];
@@ -1327,7 +1328,7 @@ const keys={};let driving=false,firstPerson=false,heading=0,camYaw=0,camPitch=.2
 const vehicles=[{id:'compact',name:'COMPACT',object:car,wheels:carWheels,speed:0,radius:1.25}];let activeVehicle=null;
 const toast=document.querySelector('#toast'),mode=document.querySelector('#mode'),speedEl=document.querySelector('#speed'),crosshair=document.querySelector('#crosshair');
 let toastTimer;function notify(s){toast.textContent=s;toast.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>toast.classList.remove('show'),1900);}
-const worldEditor=createWorldEditor(scene,camera,renderer,notify);
+worldEditor=createWorldEditor(scene,camera,renderer,notify);
 const editorColliderStart=solidColliders.length;
 let editorColliderFrame=0;
 function syncEditorColliders(){
