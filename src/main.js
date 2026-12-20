@@ -164,12 +164,36 @@ function carCompoundHitsBox(object,b){
   for(const x of [-.78,0,.78]){add(x,-2.12,.32);add(x,2.12,.32);}
   return circles.some(p=>circleHitsBox(p.x,p.z,p.r,b));
 }
-function collidesAt(x,z,radius,object=null){
-  if(object&&radius>1){
-    const testObject={position:{x,z},rotation:object.rotation};
-    return solidColliders.some(b=>carCompoundHitsBox(testObject,b));
-  }
-  return solidColliders.some(b=>circleHitsBox(x,z,radius,b));
+function boxClearance(x,z,b){
+  const dx=Math.max(b.minX-x,0,x-b.maxX),dz=Math.max(b.minZ-z,0,z-b.maxZ);
+  if(dx>0||dz>0)return Math.hypot(dx,dz);
+  return -Math.min(x-b.minX,b.maxX-x,z-b.minZ,b.maxZ-z);
+}
+function collidesAt(x,z,radius,object=null,fromX=null,fromZ=null){
+  const isVehicle=!!object&&radius>1;
+  const testObject=isVehicle?{position:{x,z},rotation:object.rotation}:null;
+  return solidColliders.some(b=>{
+    // Ignore vertical geometry that is clearly above or below the moving actor.
+    if(object&&Number.isFinite(b.minY)&&Number.isFinite(b.maxY)){
+      const actorBottom=object.position.y||0,actorTop=actorBottom+(isVehicle?1.8:2.0);
+      if(actorTop<b.minY+.05||actorBottom>b.maxY-.05)return false;
+    }
+    const hit=isVehicle?carCompoundHitsBox(testObject,b):circleHitsBox(x,z,radius,b);
+    if(!hit)return false;
+    // If already overlapping, allow only movement that reduces penetration.
+    // This lets a character escape a bad spawn or stale collider without disabling collisions.
+    if(fromX!==null&&fromZ!==null){
+      const wasHit=isVehicle
+        ? carCompoundHitsBox({position:{x:fromX,z:fromZ},rotation:object.rotation},b)
+        : circleHitsBox(fromX,fromZ,radius,b);
+      if(wasHit){
+        const oldClearance=boxClearance(fromX,fromZ,b);
+        const newClearance=boxClearance(x,z,b);
+        if(newClearance>oldClearance+1e-5)return false;
+      }
+    }
+    return true;
+  });
 }
 function moveWithCollision(object,dx,dz,radius,collisionObject=null){
   // Continuous substeps with a compound car shape or rounded player shape.
@@ -178,13 +202,13 @@ function moveWithCollision(object,dx,dz,radius,collisionObject=null){
   let blocked=false;
   for(let i=0;i<steps;i++){
     const nx=object.position.x+sx,nz=object.position.z+sz;
-    if(!collidesAt(nx,nz,radius,collisionObject)){
+    if(!collidesAt(nx,nz,radius,object,object.position.x,object.position.z)){
       object.position.x=nx;object.position.z=nz;
     }else{
       blocked=true;
       // Slide along a wall when only one movement axis is clear.
-      if(!collidesAt(nx,object.position.z,radius,collisionObject))object.position.x=nx;
-      else if(!collidesAt(object.position.x,nz,radius,collisionObject))object.position.z=nz;
+      if(!collidesAt(nx,object.position.z,radius,object,object.position.x,object.position.z))object.position.x=nx;
+      else if(!collidesAt(object.position.x,nz,radius,object,object.position.x,object.position.z))object.position.z=nz;
       else break;
     }
   }
