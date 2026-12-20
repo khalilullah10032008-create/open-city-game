@@ -97,7 +97,7 @@ const heightAt=(x=0,z=0)=>worldEditor ? worldEditor.getTerrainHeight(x,z) : 0; /
     m.makeScale(scale,scale,scale).setPosition(x,y+4.5*scale,z);trunks.setMatrixAt(n,m);
     m.makeScale(scale,scale,scale).setPosition(x,y+15*scale,z);leaves.setMatrixAt(n,m);n++;
   }
-  trunks.count=n;leaves.count=n;const forestGroup=new THREE.Group();forestGroup.name='Forest Trees';forestGroup.userData.editorCollision=false;forestGroup.add(trunks,leaves);scene.add(forestGroup);
+  trunks.count=n;leaves.count=n;trunks.name='Forest Tree Trunks';leaves.name='Forest Tree Canopies';trunks.userData.editorCollision=false;leaves.userData.editorCollision=false;scene.add(trunks,leaves);
 }
 // A winding blue river through the forest and into the sea.
 {
