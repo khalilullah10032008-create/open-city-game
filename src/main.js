@@ -75,6 +75,7 @@ scene.fog=new THREE.Fog(0x9bb9ca,420,1500);
 const islandWidth=1100,islandDepth=900;
 const heightAt=(x=0,z=0)=>worldEditor ? worldEditor.getTerrainHeight(x,z) : 0; // Sample sculpted editor terrain when present.
 // One continuous low-poly terrain mesh keeps the world lightweight.
+let terrain=null;
 {
   const width=islandWidth,depth=islandDepth,cols=256,rows=256,positions=[],colors=[],indices=[];
   const green=new THREE.Color(0x55794a),deepGreen=new THREE.Color(0x365b3b),sand=new THREE.Color(0xc9a66c),beach=new THREE.Color(0xd9c18b);
@@ -91,7 +92,7 @@ const heightAt=(x=0,z=0)=>worldEditor ? worldEditor.getTerrainHeight(x,z) : 0; /
     if(ix<cols&&iz<rows){const a=iz*(cols+1)+ix,b=a+1,d=a+cols+1,e=d+1;indices.push(a,d,b,b,d,e);}
   }
   const geo=new THREE.BufferGeometry();geo.parameters={width, height:depth, widthSegments:cols, heightSegments:rows};geo.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));geo.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));geo.setIndex(indices);geo.computeVertexNormals();
-  const terrain=new THREE.Mesh(geo,new THREE.MeshStandardMaterial({vertexColors:true,roughness:1,flatShading:true}));terrain.name='Main Editable Terrain';terrain.userData.editorTerrain=true;terrain.userData.editorTerrainSize=[width,depth];terrain.userData.editorTerrainSegments=256;terrain.userData.editorCollision=false;terrain.position.y=-.08;terrain.receiveShadow=true;scene.add(terrain);
+  terrain=new THREE.Mesh(geo,new THREE.MeshStandardMaterial({vertexColors:true,roughness:1,flatShading:true}));terrain.name='Main Editable Terrain';terrain.userData.editorTerrain=true;terrain.userData.editorTerrainSize=[width,depth];terrain.userData.editorTerrainSegments=256;terrain.userData.editorCollision=false;terrain.position.y=-.08;terrain.receiveShadow=true;scene.add(terrain);
 }
 // Forest belts: instanced trees keep draw calls low.
 {
