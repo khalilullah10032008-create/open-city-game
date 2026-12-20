@@ -1528,9 +1528,9 @@ function animate(){requestAnimationFrame(animate);const dt=Math.min(clock.getDel
      heightAt(o.position.x-fx*1.75-rightX*.95,o.position.z-fz*1.75-rightZ*.95)
    ];
    const roadY=wheelSamples.reduce((sum,y)=>sum+y,0)/4+.52;
-   const frontY=(wheelSamples[0]+wheelSamples[1])*.5,rearY=(wheelSamples[2]+wheelSamples[3])*.5;
+   const wheelFrontY=(wheelSamples[0]+wheelSamples[1])*.5,wheelRearY=(wheelSamples[2]+wheelSamples[3])*.5;
    const leftY=(wheelSamples[0]+wheelSamples[2])*.5,rightY=(wheelSamples[1]+wheelSamples[3])*.5;
-   const chassisPitch=Math.atan2(frontY-rearY,3.5),chassisRoll=Math.atan2(rightY-leftY,1.9);
+   const chassisPitch=Math.atan2(wheelFrontY-wheelRearY,3.5),chassisRoll=Math.atan2(rightY-leftY,1.9);
    o.position.y=THREE.MathUtils.damp(o.position.y,roadY,16,dt);
    o.rotation.x=THREE.MathUtils.damp(o.rotation.x,chassisPitch,12,dt);
    o.rotation.z=THREE.MathUtils.damp(o.rotation.z,chassisRoll,12,dt);
