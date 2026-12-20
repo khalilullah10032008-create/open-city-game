@@ -66,6 +66,10 @@ export function createWorldEditor(scene, camera, renderer, notify = () => {}) {
 
   let active = false;
   let selected = null;
+  const flyKeys = new Set();
+  let lookPointer = false;
+  let lastLookX = 0, lastLookY = 0;
+  let flyYaw = 0, flyPitch = 0;
   let sculptEnabled = false;
   let sculptDirection = 1;
   let terrainPaintMode = false;
@@ -109,7 +113,7 @@ export function createWorldEditor(scene, camera, renderer, notify = () => {}) {
     '<div class="we-tools"><button id="we-focus" disabled>Focus</button><button id="we-delete" class="danger" disabled>Delete selected object</button></div>',
     '<div class="we-section-title">UPLOAD MODEL</div><div class="we-actions"><button id="we-upload" class="primary">Upload 3D model (.glb)</button><input id="we-upload-file" type="file" accept=".glb,model/gltf-binary" hidden></div><p class="we-help">When using the local editor, uploaded GLB files are saved in the game folder.</p>',
     '<div class="we-section-title">WORLD FILE</div><div class="we-actions"><button id="we-save" class="primary">Save to game folder</button><button id="we-export">Export JSON</button><button id="we-import">Import JSON</button><input id="we-file" type="file" accept=".json,application/json" hidden></div>',
-    '<p class="we-help">Click an object to select it. Drag the gizmo to edit. Right-drag to orbit · Wheel to zoom · F2 to exit.</p>',
+    '<p class="we-help">Unreal-style camera: hold right mouse and use WASD to fly; Q/E move down/up; Shift = faster. Mouse wheel zooms. Use the on-screen buttons for Move / Rotate / Scale.</p>',
     '</section>'
   ].join('');
   document.body.appendChild(ui);
@@ -856,12 +860,22 @@ export function createWorldEditor(scene, camera, renderer, notify = () => {}) {
   renderer.domElement.addEventListener('click', pick);
   addEventListener('keydown', event => {
     if (event.code === 'F2') { event.preventDefault(); toggle(); return; }
-    if (!active || event.target instanceof HTMLInputElement) return;
-    if (event.code === 'KeyW') setMode('translate');
-    if (event.code === 'KeyE') setMode('rotate');
-    if (event.code === 'KeyR') setMode('scale');
-    if (event.code === 'Escape') toggle(false);
+    if (!active || event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement || event.target?.isContentEditable) return;
+    if (['KeyW','KeyA','KeyS','KeyD','KeyQ','KeyE','ShiftLeft','ShiftRight'].includes(event.code)) { flyKeys.add(event.code); event.preventDefault(); }
+    if (event.code === 'Escape') { if (lookPointer) { lookPointer = false; orbit.enabled = true; } else toggle(false); }
   });
+  addEventListener('keyup', event => { flyKeys.delete(event.code); });
+  renderer.domElement.addEventListener('pointerdown', event => { if (!active || event.button !== 2) return; lookPointer = true; lastLookX = event.clientX; lastLookY = event.clientY; orbit.enabled = false; });
+  addEventListener('pointerup', event => { if (event.button === 2 && lookPointer) { lookPointer = false; orbit.enabled = active; } });
+  renderer.domElement.addEventListener('pointermove', event => {
+    if (!active || !lookPointer) return;
+    const dx = event.clientX - lastLookX, dy = event.clientY - lastLookY; lastLookX = event.clientX; lastLookY = event.clientY;
+    const direction = camera.getWorldDirection(new THREE.Vector3());
+    flyYaw = Math.atan2(direction.x, -direction.z) - dx * 0.003;
+    flyPitch = THREE.MathUtils.clamp(Math.asin(THREE.MathUtils.clamp(direction.y, -1, 1)) - dy * 0.003, -1.45, 1.45);
+    camera.rotation.order = 'YXZ'; camera.rotation.set(flyPitch, flyYaw, 0);
+  });
+  renderer.domElement.addEventListener('contextmenu', event => { if (active) event.preventDefault(); });
 
   (async () => {
     try {
@@ -929,7 +943,28 @@ export function createWorldEditor(scene, camera, renderer, notify = () => {}) {
       }
       return bounds;
     },
-    update() { if (active) { orbit.update(); if (selected) { boxHelper.setFromObject(selected); syncInspector(); } } },
+    update(dt = 1 / 60) {
+      if (!active) return;
+      if (flyKeys.size) {
+        const forward = camera.getWorldDirection(new THREE.Vector3());
+        const flatForward = new THREE.Vector3(forward.x, 0, forward.z).normalize();
+        const right = new THREE.Vector3().crossVectors(flatForward, new THREE.Vector3(0, 1, 0)).normalize().negate();
+        const move = new THREE.Vector3();
+        if (flyKeys.has('KeyW')) move.add(flatForward);
+        if (flyKeys.has('KeyS')) move.sub(flatForward);
+        if (flyKeys.has('KeyD')) move.add(right);
+        if (flyKeys.has('KeyA')) move.sub(right);
+        if (flyKeys.has('KeyE')) move.y += 1;
+        if (flyKeys.has('KeyQ')) move.y -= 1;
+        if (move.lengthSq()) {
+          move.normalize().multiplyScalar((flyKeys.has('ShiftLeft') || flyKeys.has('ShiftRight') ? 90 : 30) * Math.min(dt, .05));
+          camera.position.add(move);
+          orbit.target.add(move);
+        }
+      }
+      if (lookPointer) orbit.enabled = false; else orbit.update();
+      if (selected) { boxHelper.setFromObject(selected); syncInspector(); }
+    },
     toggle,
     dispose() {
       renderer.domElement.removeEventListener('click', pick);
