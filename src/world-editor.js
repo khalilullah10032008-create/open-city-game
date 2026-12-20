@@ -411,6 +411,35 @@ export function createWorldEditor(scene, camera, renderer, notify = () => {}) {
     setStatus('Added ' + kind + ' · use Move to position it');
   }
 
+  function sculptAt(event) {
+    if (!active || !sculptEnabled || !selected?.userData.editorTerrain || event.button !== 0 || transform.dragging) return false;
+    const rect = renderer.domElement.getBoundingClientRect();
+    pointer.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+    pointer.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+    raycaster.setFromCamera(pointer, camera);
+    const hit = raycaster.intersectObject(selected, false)[0];
+    if (!hit) return false;
+    const geometry = selected.geometry;
+    const position = geometry.attributes.position;
+    const point = selected.worldToLocal(hit.point.clone());
+    const radius = Number($('#we-brush-size').value);
+    const strength = Number($('#we-brush-strength').value) * sculptDirection * 0.12;
+    for (let i = 0; i < position.count; i++) {
+      const dx = position.getX(i) - point.x;
+      const dz = position.getZ(i) - point.z;
+      const distance = Math.hypot(dx, dz);
+      if (distance < radius) {
+        const falloff = 1 - distance / radius;
+        position.setY(i, THREE.MathUtils.clamp(position.getY(i) + strength * falloff, -12, 24));
+      }
+    }
+    position.needsUpdate = true;
+    geometry.computeVertexNormals();
+    geometry.computeBoundingBox();
+    geometry.computeBoundingSphere();
+    return true;
+  }
+
   function pick(event) {
     if (!active || transform.dragging || event.button !== 0) return;
     const rect = renderer.domElement.getBoundingClientRect();
@@ -456,6 +485,43 @@ export function createWorldEditor(scene, camera, renderer, notify = () => {}) {
   $('#world-editor-open').addEventListener('click', () => toggle(true));
   $('#we-close').addEventListener('click', () => toggle(false));
   $('#we-search').addEventListener('input', refreshHierarchy);
+  $('#we-color').addEventListener('input', event => {
+    if (!selected) return;
+    selected.traverse(child => {
+      if (!child.isMesh) return;
+      const materials = Array.isArray(child.material) ? child.material : [child.material];
+      materials.forEach(material => material?.color?.set(event.target.value));
+    });
+  });
+  $('#we-roughness').addEventListener('input', event => {
+    if (!selected) return;
+    selected.traverse(child => {
+      if (!child.isMesh) return;
+      const materials = Array.isArray(child.material) ? child.material : [child.material];
+      materials.forEach(material => { if (material && 'roughness' in material) material.roughness = Number(event.target.value); });
+    });
+  });
+  $('#we-metalness').addEventListener('input', event => {
+    if (!selected) return;
+    selected.traverse(child => {
+      if (!child.isMesh) return;
+      const materials = Array.isArray(child.material) ? child.material : [child.material];
+      materials.forEach(material => { if (material && 'metalness' in material) material.metalness = Number(event.target.value); });
+    });
+  });
+  $('#we-collision').addEventListener('change', event => {
+    if (!selected) return;
+    selected.userData.editorCollision = event.target.checked;
+    setStatus(event.target.checked ? 'Solid collision enabled' : 'Collision disabled');
+  });
+  $('#we-sculpt').addEventListener('click', () => {
+    if (!selected?.userData.editorTerrain) return;
+    sculptEnabled = !sculptEnabled;
+    $('#we-sculpt').textContent = sculptEnabled ? 'Brush enabled' : 'Enable brush';
+    setStatus(sculptEnabled ? 'Click the terrain to sculpt' : 'Terrain brush disabled');
+  });
+  $('#we-raise').addEventListener('click', () => { sculptDirection = 1; $('#we-raise').classList.add('active'); $('#we-lower').classList.remove('active'); });
+  $('#we-lower').addEventListener('click', () => { sculptDirection = -1; $('#we-lower').classList.add('active'); $('#we-raise').classList.remove('active'); });
   $('#we-name').addEventListener('change', event => {
     if (!selected) return;
     selected.name = event.target.value.trim() || 'Scene object';
@@ -528,6 +594,7 @@ export function createWorldEditor(scene, camera, renderer, notify = () => {}) {
     catch (error) { setStatus('Import failed: ' + error.message); }
     event.target.value = '';
   });
+  renderer.domElement.addEventListener('pointerdown', event => { if (sculptAt(event)) { event.preventDefault(); setStatus('Terrain sculpted'); } });
   renderer.domElement.addEventListener('click', pick);
   addEventListener('keydown', event => {
     if (event.code === 'F2') { event.preventDefault(); toggle(); return; }
@@ -545,6 +612,16 @@ export function createWorldEditor(scene, camera, renderer, notify = () => {}) {
 
   return {
     get isActive() { return active; },
+    getCollisionBounds() {
+      const bounds = [];
+      for (const object of createdObjects.values()) {
+        if (!object.userData.editorCollision) continue;
+        const box = new THREE.Box3().setFromObject(object);
+        if (box.isEmpty()) continue;
+        bounds.push({ minX: box.min.x, maxX: box.max.x, minZ: box.min.z, maxZ: box.max.z });
+      }
+      return bounds;
+    },
     update() { if (active) { orbit.update(); if (selected) { boxHelper.setFromObject(selected); syncInspector(); } } },
     toggle,
     dispose() {
