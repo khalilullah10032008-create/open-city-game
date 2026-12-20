@@ -77,7 +77,7 @@ const heightAt=(x=0,z=0)=>worldEditor ? worldEditor.getTerrainHeight(x,z) : 0; /
 // One continuous low-poly terrain mesh keeps the world lightweight.
 let terrain=null;
 {
-  const width=islandWidth,depth=islandDepth,cols=256,rows=256,positions=[],colors=[],indices=[];
+  const width=islandWidth,depth=islandDepth,cols=512,rows=512,positions=[],colors=[],indices=[];
   const green=new THREE.Color(0x55794a),deepGreen=new THREE.Color(0x365b3b),sand=new THREE.Color(0xc9a66c),beach=new THREE.Color(0xd9c18b);
   for(let iz=0;iz<=rows;iz++)for(let ix=0;ix<=cols;ix++){
     const x=(ix/cols-.5)*width,z=(iz/rows-.5)*depth,nx=x/(width*.5),nz=z/(depth*.5),r=Math.sqrt(nx*nx+nz*nz);
@@ -92,7 +92,7 @@ let terrain=null;
     if(ix<cols&&iz<rows){const a=iz*(cols+1)+ix,b=a+1,d=a+cols+1,e=d+1;indices.push(a,d,b,b,d,e);}
   }
   const geo=new THREE.BufferGeometry();geo.parameters={width, height:depth, widthSegments:cols, heightSegments:rows};geo.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));geo.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));geo.setIndex(indices);geo.computeVertexNormals();
-  terrain=new THREE.Mesh(geo,new THREE.MeshStandardMaterial({vertexColors:true,roughness:1,flatShading:true}));terrain.name='Main Editable Terrain';terrain.userData.editorTerrain=true;terrain.userData.editorTerrainSize=[width,depth];terrain.userData.editorTerrainSegments=256;terrain.userData.editorCollision=false;terrain.position.y=-.08;terrain.receiveShadow=true;scene.add(terrain);
+  terrain=new THREE.Mesh(geo,new THREE.MeshStandardMaterial({vertexColors:true,roughness:1,flatShading:true}));terrain.name='Main Editable Terrain';terrain.userData.editorTerrain=true;terrain.userData.editorTerrainSize=[width,depth];terrain.userData.editorTerrainSegments=512;terrain.userData.editorCollision=false;terrain.position.y=-.08;terrain.receiveShadow=true;scene.add(terrain);
 }
 // Forest belts: instanced trees keep draw calls low.
 {
@@ -776,7 +776,7 @@ characterLoader.load('/models/Remy.fbx',(avatar)=>{
     }
   });
   playerAvatar.add(avatar);
-  legacyPlayerVisual.visible=false; // Use Remy once the imported character has loaded successfully.
+  avatar.visible=false;legacyPlayerVisual.visible=true; // Keep the visible procedural player while Remy remains a hidden animation reference.
 
   // Map Remy's Mixamo bones for gameplay poses and weapon attachment.
   const normalizeBoneName=name=>(name||'').toLowerCase().replace(/[^a-z0-9]/g,'').replace(/\\d+$/,'');
@@ -933,7 +933,8 @@ characterLoader.load('/models/Remy.fbx',(avatar)=>{
     }else console.warn('Remy idle retarget failed: no matching Mixamo bones');
   },undefined,error=>console.error('Idle FBX load failed:',error));
 
-  legacyPlayerVisual.visible=false;
+  avatar.visible=false;
+  legacyPlayerVisual.visible=true;
   playerAvatar.visible=true;
   console.info('Remy character loaded; embedded clips:',(avatar.animations||[]).map(clip=>clip.name));
   notify('Remy character ready');
@@ -972,7 +973,7 @@ buildWeapon(weaponIndex);
 
 let walkPhase=0,idlePhase=0,playerMoving=false;
 // Player's parked car
-const car=new THREE.Group();car.name='COMPACT CAR';scene.add(car);car.position.set(-5,heightAt(-5,13),13);
+const car=new THREE.Group();car.name='COMPACT CAR';scene.add(car);car.position.set(-7,heightAt(-7,8),8);
 const bodyMat=mat(0x9b302b,.4),dark=mat(0x171c21,.55),rubber=mat(0x101214);
 const chassis=new THREE.Mesh(new THREE.BoxGeometry(2.2,.65,4.2),bodyMat);chassis.position.y=.85;chassis.castShadow=true;car.add(chassis);
 const cabin=new THREE.Mesh(new THREE.BoxGeometry(1.75,.78,2.05),glassMat);cabin.position.set(0,1.52,-.2);cabin.castShadow=true;car.add(cabin);
@@ -1233,7 +1234,7 @@ function makeTrafficVehicle(type,color){
   return vehicle;
 }
 const trafficTypes=['sedan','van','bus','motorcycle','sedan','van','motorcycle','bus','sedan','van','sedan','motorcycle'];
-for(let i=0;i<12;i++){
+for(let i=0;i<0;i++){
   const horizontal=i<6;
   const roadIndex=(i%6)-3;
   const type=trafficTypes[i];
@@ -1283,7 +1284,7 @@ function makePedestrian(index){
   person.rotation.y=along==='z'?(lane>0?Math.PI:0):(lane>0?Math.PI/2:-Math.PI/2);
   pedestrians.push({person,along,direction:index%2===0?1:-1,speed:0.65+(index%4)*.16,phase:index*.8,leftLeg,rightLeg,leftArm,rightArm,health:100,dead:false});
 }
-for(let i=0;i<12;i++)makePedestrian(i);
+for(let i=0;i<0;i++)makePedestrian(i);
 
 // First enterable shop: furnished inside the actual shop building.
 if(mainShop){
