@@ -123,7 +123,6 @@ export function createWorldEditor(scene, camera, renderer, notify = () => {}) {
     ui.querySelectorAll('.we-inspector [data-vector]').forEach(input => { input.disabled = !enabled; });
     if (!selected) return;
     $('#we-name').value = selected.name || selected.userData.editorKind || 'Scene object';
-    const mesh = firstMesh(selected);
     if (mesh?.material?.color) $('#we-color').value = '#' + mesh.material.color.getHexString();
     if (mesh?.material) { $('#we-roughness').value = mesh.material.roughness ?? 0.8; $('#we-metalness').value = mesh.material.metalness ?? 0; }
     $('#we-collision').checked = !!selected.userData.editorCollision;
