@@ -76,7 +76,7 @@ const islandWidth=1100,islandDepth=900;
 const heightAt=(x=0,z=0)=>worldEditor ? worldEditor.getTerrainHeight(x,z) : 0; // Sample sculpted editor terrain when present.
 // One continuous low-poly terrain mesh keeps the world lightweight.
 {
-  const width=islandWidth,depth=islandDepth,cols=140,rows=116,positions=[],colors=[],indices=[];
+  const width=islandWidth,depth=islandDepth,cols=256,rows=256,positions=[],colors=[],indices=[];
   const green=new THREE.Color(0x55794a),deepGreen=new THREE.Color(0x365b3b),sand=new THREE.Color(0xc9a66c),beach=new THREE.Color(0xd9c18b);
   for(let iz=0;iz<=rows;iz++)for(let ix=0;ix<=cols;ix++){
     const x=(ix/cols-.5)*width,z=(iz/rows-.5)*depth,nx=x/(width*.5),nz=z/(depth*.5),r=Math.sqrt(nx*nx+nz*nz);
@@ -91,7 +91,7 @@ const heightAt=(x=0,z=0)=>worldEditor ? worldEditor.getTerrainHeight(x,z) : 0; /
     if(ix<cols&&iz<rows){const a=iz*(cols+1)+ix,b=a+1,d=a+cols+1,e=d+1;indices.push(a,d,b,b,d,e);}
   }
   const geo=new THREE.BufferGeometry();geo.parameters={width, height:depth, widthSegments:cols, heightSegments:rows};geo.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));geo.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));geo.setIndex(indices);geo.computeVertexNormals();
-  const terrain=new THREE.Mesh(geo,new THREE.MeshStandardMaterial({vertexColors:true,roughness:1,flatShading:true}));terrain.name='Main Editable Terrain';terrain.userData.editorTerrain=true;terrain.userData.editorTerrainSize=[width,depth];terrain.userData.editorTerrainSegments=140;terrain.userData.editorCollision=false;terrain.position.y=-.08;terrain.receiveShadow=true;scene.add(terrain);
+  const terrain=new THREE.Mesh(geo,new THREE.MeshStandardMaterial({vertexColors:true,roughness:1,flatShading:true}));terrain.name='Main Editable Terrain';terrain.userData.editorTerrain=true;terrain.userData.editorTerrainSize=[width,depth];terrain.userData.editorTerrainSegments=256;terrain.userData.editorCollision=false;terrain.position.y=-.08;terrain.receiveShadow=true;scene.add(terrain);
 }
 // Forest belts: instanced trees keep draw calls low.
 {
@@ -554,6 +554,28 @@ for(let x=-4;x<=4;x+=2)for(let z=-4;z<=4;z+=2)for(const side of [-1]){
 // Keep the original hand-placed city colliders. Do not auto-register every camera blocker as a solid collider.
 // Camera blockers are for camera occlusion only. Solid gameplay colliders are the deliberately sized addCollider() shapes above; do not turn every decorative wall/door mesh into an extra overlapping player blocker.
 console.info('Gameplay collision regions:',solidColliders.length,'camera-only meshes:',cameraBlockers.length);
+// EMPTY MAP MODE: keep only the large editable terrain and scene lights.
+{
+  const keep = scene.children.filter(object => object.isLight || object.userData?.editorTerrain);
+  for (const object of [...scene.children]) {
+    if (keep.includes(object)) continue;
+    scene.remove(object);
+    object.traverse?.(child => {
+      if (child.geometry) child.geometry.dispose();
+      const materials = Array.isArray(child.material) ? child.material : [child.material];
+      for (const material of materials) {
+        if (!material) continue;
+        for (const value of Object.values(material)) if (value?.isTexture) value.dispose();
+        material.dispose();
+      }
+    });
+  }
+  solidColliders.length = 0;
+  cameraBlockers.length = 0;
+  shopEntrances.length = 0;
+  mainShop = null;
+  shopDoor = null;
+}
 // Player character: layered outfit, face details and articulated limbs
 const player=new THREE.Group();scene.add(player);
 const skin=mat(0xb87955),shirt=mat(0x253b50),jacket=mat(0x344f62),pants=mat(0x202832),shoe=mat(0x111820),hair=mat(0x211b19),white=mat(0xf1eee5),iris=mat(0x354b60);
