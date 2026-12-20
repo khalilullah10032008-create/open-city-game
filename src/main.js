@@ -137,6 +137,21 @@ const solidColliders=[];
 const cameraBlockers=[];
 function addCollider(x,z,halfX,halfZ){solidColliders.push({minX:x-halfX,maxX:x+halfX,minZ:z-halfZ,maxZ:z+halfZ});}
 function circleHitsBox(x,z,radius,b){
+  if(b.shape==='sphere'){
+    const dx=x-(b.centerX??((b.minX+b.maxX)/2)),dz=z-(b.centerZ??((b.minZ+b.maxZ)/2));
+    const other=b.radius??Math.max(b.maxX-b.minX,b.maxZ-b.minZ)/2;
+    return dx*dx+dz*dz<(radius+other)*(radius+other);
+  }
+  if(b.shape==='capsule'){
+    const cx=b.centerX??((b.minX+b.maxX)/2),cz=b.centerZ??((b.minZ+b.maxZ)/2);
+    const half=b.halfLength??0, yaw=b.yaw||0;
+    const ax=cx-Math.sin(yaw)*half,az=cz-Math.cos(yaw)*half;
+    const bx=cx+Math.sin(yaw)*half,bz=cz+Math.cos(yaw)*half;
+    const vx=bx-ax,vz=bz-az,len=vx*vx+vz*vz;
+    const t=len?THREE.MathUtils.clamp(((x-ax)*vx+(z-az)*vz)/len,0,1):0;
+    const dx=x-(ax+t*vx),dz=z-(az+t*vz);
+    return dx*dx+dz*dz<(radius+(b.radius||.5))**2;
+  }
   const px=THREE.MathUtils.clamp(x,b.minX,b.maxX),pz=THREE.MathUtils.clamp(z,b.minZ,b.maxZ);
   return (x-px)*(x-px)+(z-pz)*(z-pz)<radius*radius;
 }
@@ -171,7 +186,6 @@ function collidesAt(x,z,radius,object=null){
   }
   return solidColliders.some(b=>circleHitsBox(x,z,radius,b));
 }
-let playerBlockDiagnosticShown=false;
 function moveWithCollision(object,dx,dz,radius,collisionObject=null){
   // Continuous movement checks the live, deformed triangle terrain.
   const steps=Math.max(1,Math.ceil(Math.hypot(dx,dz)/.12)),sx=dx/steps,sz=dz/steps;
@@ -190,13 +204,6 @@ function moveWithCollision(object,dx,dz,radius,collisionObject=null){
       else if(Math.abs(zY-currentY)<=maxTerrainStep&&!collidesAt(object.position.x,nz,radius,collisionObject))object.position.z=nz;
       else break;
     }
-  }
-  if(object===player&&blocked&&!playerBlockDiagnosticShown){
-    playerBlockDiagnosticShown=true;
-    const px=object.position.x,pz=object.position.z;
-    const nearby=solidColliders.filter(b=>px>=b.minX-radius-.2&&px<=b.maxX+radius+.2&&pz>=b.minZ-radius-.2&&pz<=b.maxZ+radius+.2)
-      .map(b=>({minX:b.minX,maxX:b.maxX,minZ:b.minZ,maxZ:b.maxZ,minY:b.minY,maxY:b.maxY,source:b.source?.name||b.source?.type||'manual'}));
-    console.warn('OPEN CITY PLAYER BLOCK DIAGNOSTIC',{position:{x:px,y:object.position.y,z:pz},attempt:{dx,dz},terrainHere:terrainHeight(px,pz),terrainAhead:terrainHeight(px+dx,pz+dz),nearbyColliders:nearby});
   }
   return blocked;
 }
@@ -507,22 +514,7 @@ for(let x=-4;x<=4;x+=2)for(let z=-4;z<=4;z+=2)for(const side of [-1]){
   const trunk=new THREE.Mesh(new THREE.CylinderGeometry(.18,.25,2.4,7),mat(0x59452f));trunk.position.set(tx,1.2,tz);trunk.castShadow=true;scene.add(trunk);
   const crown=new THREE.Mesh(new THREE.SphereGeometry(1.65,9,7),mat(0x416b4c));crown.position.set(tx,3.1,tz);crown.castShadow=true;scene.add(crown);addCollider(tx,tz,.62,.62);
 }
-// Register every actual solid building/wall mesh as a world-space collider.
-// The previous hand-written collider list missed decorative and rotated building pieces.
-for(const blocker of cameraBlockers){
-  blocker.updateWorldMatrix(true,false);
-  const bounds=new THREE.Box3().setFromObject(blocker);
-  if(!bounds.isEmpty()){
-    solidColliders.push({
-      minX:bounds.min.x,maxX:bounds.max.x,
-      minZ:bounds.min.z,maxZ:bounds.max.z,
-      minY:bounds.min.y,maxY:bounds.max.y,
-      source:blocker
-    });
-  }
-}
-console.info('Static compound collision meshes registered:',cameraBlockers.length,
-             'total collision regions:',solidColliders.length);
+// Keep the original hand-placed city colliders. Do not auto-register every camera blocker as a solid collider.
 // Player character: layered outfit, face details and articulated limbs
 const player=new THREE.Group();scene.add(player);
 const skin=mat(0xb87955),shirt=mat(0x253b50),jacket=mat(0x344f62),pants=mat(0x202832),shoe=mat(0x111820),hair=mat(0x211b19),white=mat(0xf1eee5),iris=mat(0x354b60);
@@ -1347,7 +1339,7 @@ function syncEditorColliders(){
   if(++editorColliderFrame%4!==0)return;
   solidColliders.length=editorColliderStart;
   for(const bounds of worldEditor.getCollisionBounds()){
-    solidColliders.push({minX:bounds.minX,maxX:bounds.maxX,minZ:bounds.minZ,maxZ:bounds.maxZ});
+    solidColliders.push({minX:bounds.minX,maxX:bounds.maxX,minZ:bounds.minZ,maxZ:bounds.maxZ,shape:bounds.shape,centerX:bounds.centerX,centerZ:bounds.centerZ,radius:bounds.radius,halfLength:bounds.halfLength,yaw:bounds.yaw});
   }
 }
 addEventListener('keydown',e=>{if(worldEditor.isActive)return;if(e.code==='Space'){e.preventDefault();if(!driving&&!insideShop&&player.position.y<=heightAt(player.position.x,player.position.z)+0.001){player.userData.jumpVelocity=9.5;player.userData.jumpForwardVelocity=5.0;notify('Jump!');}}keys[e.code]=true;if(e.code==='KeyV'){firstPerson=!firstPerson;notify(firstPerson?'FIRST-PERSON CAMERA':'THIRD-PERSON CAMERA');}if(e.code==='KeyE'){if(insideShop){insideShop=false;if(activeShopEntrance)player.position.set(activeShopEntrance.x,0,activeShopEntrance.z+1.4);activeShopEntrance=null;notify('You left the shop');}else if(!driving&&shopEntrances.some(shop=>Math.hypot(player.position.x-shop.x,player.position.z-shop.z)<3.2)){activeShopEntrance=shopEntrances[0];insideShop=true;player.position.set(mainShop.x,0,mainShop.z+mainShop.d/2-2.0);player.rotation.y=Math.PI;notify('Welcome to the shop · Explore inside');}else if(!driving){const nearest=vehicles.map(v=>({v,d:player.position.distanceTo(v.object.position)})).sort((a,b)=>a.d-b.d)[0];if(nearest&&nearest.d<5.5){activeVehicle=nearest.v;driving=true;firstPerson=false;camYaw=0;camPitch=.24;cameraSafeDistance=0;notify('Entered '+activeVehicle.name+' · Press E to exit');}}else if(driving&&activeVehicle){const v=activeVehicle;driving=false;activeVehicle=null;player.position.copy(v.object.position).add(new THREE.Vector3(2,0,0));notify('You left the vehicle');}}});
