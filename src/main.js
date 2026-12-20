@@ -207,10 +207,21 @@ function moveWithCollision(object,dx,dz,radius,collisionObject=null){
       object.position.x=nx;object.position.z=nz;
     }else{
       blocked=true;
-      // Slide along a wall when only one movement axis is clear.
-      if(!collidesAt(nx,object.position.z,radius,object,object.position.x,object.position.z))object.position.x=nx;
-      else if(!collidesAt(object.position.x,nz,radius,object,object.position.x,object.position.z))object.position.z=nz;
-      else break;
+      // Slide along the free axis. If both axes are blocked, report the exact
+      // collider once per second so a misplaced world collider can be fixed.
+      const canX=!collidesAt(nx,object.position.z,radius,object,object.position.x,object.position.z);
+      const canZ=!collidesAt(object.position.x,nz,radius,object,object.position.x,object.position.z);
+      if(canX)object.position.x=nx;
+      else if(canZ)object.position.z=nz;
+      else {
+        const now=performance.now();
+        if(!window.__openCityBlockLogAt||now-window.__openCityBlockLogAt>1000){
+          window.__openCityBlockLogAt=now;
+          const blockers=solidColliders.map((b,index)=>({b,index,p:collisionPenetration(nx,nz,radius,object,b)})).filter(v=>v.p>0).sort((a,b)=>b.p-a.p).slice(0,5).map(v=>({index:v.index,penetration:Number(v.p.toFixed(3)),minX:v.b.minX,maxX:v.b.maxX,minZ:v.b.minZ,maxZ:v.b.maxZ,shape:v.b.shape||'box'}));
+          console.warn('OPEN CITY BLOCKED MOVEMENT',{actor:object===player?'player':(object===car?'compact-car':'vehicle'),before:{x:object.position.x,z:object.position.z},attempt:{x:nx,z:nz},radius,canX,canZ,blockers});
+        }
+        break;
+      }
     }
   }
   return blocked;
