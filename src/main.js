@@ -184,7 +184,7 @@ function collidesAt(x,z,radius,object=null,fromX=null,fromZ=null){
   });
 }
 function moveWithCollision(object,dx,dz,radius,collisionObject=null){
-  // Continuous movement checks the live, deformed triangle terrain.
+  // Player and vehicles collide with solid buildings, trees and editor objects. Road/terrain surfaces are excluded from solid bounds; triangle terrain sampling only keeps the character grounded.
   const steps=Math.max(1,Math.ceil(Math.hypot(dx,dz)/.12)),sx=dx/steps,sz=dz/steps;
   const terrainHeight=(x,z)=>worldEditor?.getTerrainHeight?worldEditor.getTerrainHeight(x,z):0;
   const maxTerrainStep=radius>1?.48:2.5; // Players follow uneven roads and sculpted ground instead of snagging on small height changes.
@@ -192,13 +192,13 @@ function moveWithCollision(object,dx,dz,radius,collisionObject=null){
   for(let i=0;i<steps;i++){
     const nx=object.position.x+sx,nz=object.position.z+sz;
     const currentY=terrainHeight(object.position.x,object.position.z),nextY=terrainHeight(nx,nz);
-    if(Math.abs(nextY-currentY)<=maxTerrainStep&&(object===player||!collidesAt(nx,nz,radius,collisionObject,object.position.x,object.position.z))){
+    if(Math.abs(nextY-currentY)<=maxTerrainStep&&!collidesAt(nx,nz,radius,collisionObject,object.position.x,object.position.z)){
       object.position.x=nx;object.position.z=nz;
     }else{
       blocked=true;
       const xY=terrainHeight(nx,object.position.z),zY=terrainHeight(object.position.x,nz);
-      if(Math.abs(xY-currentY)<=maxTerrainStep&&(object===player||!collidesAt(nx,object.position.z,radius,collisionObject,object.position.x,object.position.z)))object.position.x=nx;
-      else if(Math.abs(zY-currentY)<=maxTerrainStep&&(object===player||!collidesAt(object.position.x,nz,radius,collisionObject,object.position.x,object.position.z)))object.position.z=nz;
+      if(Math.abs(xY-currentY)<=maxTerrainStep&&!collidesAt(nx,object.position.z,radius,collisionObject,object.position.x,object.position.z))object.position.x=nx;
+      else if(Math.abs(zY-currentY)<=maxTerrainStep&&!collidesAt(object.position.x,nz,radius,collisionObject,object.position.x,object.position.z))object.position.z=nz;
       else break;
     }
   }
