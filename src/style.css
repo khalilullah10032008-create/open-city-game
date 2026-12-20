@@ -73,3 +73,12 @@
 #world-editor .we-panel{width:315px}
 #world-editor .we-hierarchy{max-height:155px}
 @media(max-width:700px){#world-editor .we-panel{width:min(315px,calc(100% - 20px))}}
+
+/* Terrain paint, asset browser, material slots and history controls */
+#world-editor .we-material select,#world-editor .we-range select,#world-editor #we-paint-type{width:100%;min-width:0;padding:7px 8px;background:#0b1218;color:#f4f6f7;border:1px solid #ffffff25;border-radius:4px;font-size:9px}
+#world-editor .we-assets{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;max-height:150px;overflow:auto;padding:5px;background:#0b1218;border:1px solid #ffffff18;border-radius:5px}
+#world-editor .we-asset-item{display:flex;flex-direction:column;align-items:flex-start;gap:4px;min-width:0;padding:8px;background:#1a252c;border:1px solid #ffffff18;text-align:left}
+#world-editor .we-asset-item strong{font-size:10px;color:#e7edf0}
+#world-editor .we-asset-item small{font-size:8px;color:#93a2ab}
+#world-editor #we-undo:disabled,#world-editor #we-redo:disabled{opacity:.4;cursor:not-allowed}
+#world-editor #we-paint-type{flex:1}
