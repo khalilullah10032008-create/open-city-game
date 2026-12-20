@@ -95,7 +95,8 @@ export function createWorldEditor(scene, camera, renderer, notify = () => {}) {
     '<div class="we-section-title">MATERIAL SLOTS</div><div class="we-material"><label>Mesh / material slot<select id="we-material-slot" disabled><option value="0">Slot 1</option></select></label><label>Colour<input id="we-color" type="color" value="#b9aa91" disabled></label><label>Roughness<input id="we-roughness" type="range" min="0" max="1" step="0.01" value="0.8" disabled></label><label>Metalness<input id="we-metalness" type="range" min="0" max="1" step="0.01" value="0" disabled></label></div>',
     '<div class="we-section-title">PHYSICS / COLLISION</div><label class="we-snap"><input id="we-collision" type="checkbox" disabled> Solid collision</label><label class="we-range">Collider shape <select id="we-collider-shape" disabled><option value="box">Box</option><option value="sphere">Sphere (bounds approximation)</option><option value="capsule">Capsule (bounds approximation)</option><option value="mesh">Mesh bounds</option></select></label><div class="we-collider-edit"><label>Offset X<input id="we-col-x" type="number" step="0.1" value="0" disabled></label><label>Offset Z<input id="we-col-z" type="number" step="0.1" value="0" disabled></label><label>Width X<input id="we-col-w" type="number" min="0.1" step="0.1" value="2" disabled></label><label>Depth Z<input id="we-col-d" type="number" min="0.1" step="0.1" value="2" disabled></label></div>',
     '<div class="we-actions"><button id="we-apply-all-materials" disabled>Apply colour to all meshes</button><button id="we-texture" disabled>Apply image texture</button><input id="we-texture-file" type="file" accept="image/png,image/jpeg,image/webp" hidden></div>',
-    '<div class="we-section-title">TERRAIN SCULPT & PAINT</div><div class="we-tools"><button id="we-sculpt" disabled>Enable sculpt</button><button id="we-raise" class="active">Raise</button><button id="we-lower">Lower</button></div><div class="we-tools"><button id="we-paint" disabled>Paint textures</button><select id="we-paint-type"><option value="#4f7d3b">Grass</option><option value="#c7ad78">Sand</option><option value="#777777">Rock</option><option value="#34383d">Road</option></select></div><label class="we-range">Brush size <input id="we-brush-size" type="range" min="2" max="20" value="7"></label><label class="we-range">Strength <input id="we-brush-strength" type="range" min="0.1" max="3" step="0.1" value="0.8"></label>',
+    '<div class="we-section-title">TERRAIN SIZE</div><div class="we-collider-edit"><label>Width<input id="we-terrain-width" type="number" min="10" max="2000" step="5" value="60" disabled></label><label>Depth<input id="we-terrain-depth" type="number" min="10" max="2000" step="5" value="60" disabled></label><label>Resolution<input id="we-terrain-resolution" type="number" min="8" max="256" step="8" value="48" disabled></label></div><button id="we-terrain-resize" disabled>Apply terrain size</button>',
+    '<div class="we-section-title">TERRAIN SCULPT & PAINT</div><div class="we-tools"><button id="we-sculpt" disabled>Enable sculpt</button><button id="we-raise" class="active">Raise</button><button id="we-lower">Lower</button></div><div class="we-tools"><button id="we-paint" disabled>Paint textures</button><select id="we-paint-type"><option value="#4f7d3b">Grass</option><option value="#c7ad78">Sand</option><option value="#777777">Rock</option><option value="#34383d">Road</option></select></div><div class="we-actions"><button id="we-terrain-texture" disabled>Choose PC paint texture</button><input id="we-terrain-texture-file" type="file" accept="image/png,image/jpeg,image/webp" hidden></div><p class="we-help">Choose an image, enable Paint textures, then drag on terrain to stamp it with the brush.</p><label class="we-range">Brush size <input id="we-brush-size" type="range" min="2" max="20" value="7"></label><label class="we-range">Strength <input id="we-brush-strength" type="range" min="0.1" max="3" step="0.1" value="0.8"></label>',
     '<div class="we-section-title">ASSET BROWSER</div><div id="we-assets" class="we-assets"><div class="we-empty">Built-in shapes and uploaded models appear here.</div></div>',
     '<div class="we-tools"><button id="we-undo" disabled>Undo</button><button id="we-redo" disabled>Redo</button></div>',
     '<div class="we-section-title">SELECTED OBJECT</div><div class="we-selected" id="we-selected">Nothing selected</div>',
@@ -143,6 +144,10 @@ export function createWorldEditor(scene, camera, renderer, notify = () => {}) {
     $('#we-material-slot').disabled = !mesh;
     $('#we-sculpt').disabled = !selected?.userData.editorTerrain;
     $('#we-paint').disabled = !selected?.userData.editorTerrain;
+    $('#we-terrain-texture').disabled = !selected?.userData.editorTerrain;
+    $('#we-terrain-resize').disabled = !selected?.userData.editorTerrain;
+    ['#we-terrain-width','#we-terrain-depth','#we-terrain-resolution'].forEach(id => { $(id).disabled = !selected?.userData.editorTerrain; });
+    if (selected?.userData.editorTerrain) { $('#we-terrain-width').value = selected.userData.editorTerrainSize?.[0] || 60; $('#we-terrain-depth').value = selected.userData.editorTerrainSize?.[1] || 60; $('#we-terrain-resolution').value = selected.userData.editorTerrainSegments || 48; }
     ui.querySelectorAll('.we-inspector [data-vector]').forEach(input => { input.disabled = !enabled; });
     if (!selected) return;
     $('#we-name').value = selected.name || selected.userData.editorKind || 'Scene object';
@@ -256,6 +261,7 @@ export function createWorldEditor(scene, camera, renderer, notify = () => {}) {
     scene.children.forEach((root, index) => {
       if (root !== transform.getHelper() && root !== boxHelper && !root.userData.editorKey && !root.userData.editorCreated) {
         root.userData.editorKey = 'scene-' + index;
+        if (isSelectable(root) && root.userData.editorCollision === undefined) root.userData.editorCollision = true;
       }
     });
   }
@@ -265,7 +271,10 @@ export function createWorldEditor(scene, camera, renderer, notify = () => {}) {
       key: object.userData.editorKey,
       position: object.position.toArray(),
       rotation: [object.rotation.x, object.rotation.y, object.rotation.z],
-      scale: object.scale.toArray()
+      scale: object.scale.toArray(),
+      collision: !!object.userData.editorCollision,
+      colliderShape: object.userData.editorColliderShape || 'box',
+      collider: object.userData.editorCollider || null
     };
   }
 
@@ -283,7 +292,9 @@ export function createWorldEditor(scene, camera, renderer, notify = () => {}) {
     } else if (kind === 'cone') {
       object = new THREE.Mesh(new THREE.ConeGeometry(1.5, 3, 24), new THREE.MeshStandardMaterial({ color: saved?.color ?? 0x8da86c, roughness: 0.7 })); object.position.y = 1.5; object.name = 'Cone';
     } else if (kind === 'terrain') {
-      const geometry = new THREE.PlaneGeometry(60, 60, 48, 48); geometry.rotateX(-Math.PI / 2);
+      const terrainSize = saved?.terrainSize || [60, 60];
+      const terrainSegments = saved?.terrainSegments || 48;
+      const geometry = new THREE.PlaneGeometry(terrainSize[0], terrainSize[1], terrainSegments, terrainSegments); geometry.rotateX(-Math.PI / 2);
       object = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ color: saved?.color ?? 0x71865a, roughness: 1, side: THREE.DoubleSide })); object.name = 'Terrain'; object.userData.editorTerrain = true;
     } else if (kind === 'road') {
       const w = saved?.size?.[0] ?? 18, d = saved?.size?.[2] ?? 55;
@@ -303,7 +314,8 @@ export function createWorldEditor(scene, camera, renderer, notify = () => {}) {
     }
     object.userData.editorCreated = true;
     object.userData.editorKind = kind;
-    object.userData.editorCollision = saved?.collision ?? (kind !== 'road' && kind !== 'terrain');
+    object.userData.editorCollision = saved?.collision ?? (kind !== 'terrain');
+    if (kind === 'terrain') { object.userData.editorTerrainSize = saved?.terrainSize || [60, 60]; object.userData.editorTerrainSegments = saved?.terrainSegments || 48; }
     object.userData.editorColliderShape = saved?.colliderShape || 'box';
     object.userData.editorCollider = saved?.collider || null;
     object.userData.editorTerrain = kind === 'terrain';
@@ -340,6 +352,8 @@ export function createWorldEditor(scene, camera, renderer, notify = () => {}) {
       rotation: [object.rotation.x, object.rotation.y, object.rotation.z],
       scale: object.scale.toArray(),
       size: object.userData.editorSize || null,
+      terrainSize: object.userData.editorTerrainSize || null,
+      terrainSegments: object.userData.editorTerrainSegments || null,
       color: firstMesh(object)?.material?.color?.getHex() ?? object.userData.editorColor ?? null,
       roughness: firstMesh(object)?.material?.roughness ?? 0.8,
       metalness: firstMesh(object)?.material?.metalness ?? 0,
@@ -374,6 +388,9 @@ export function createWorldEditor(scene, camera, renderer, notify = () => {}) {
       object.position.fromArray(item.position);
       object.rotation.set(...item.rotation);
       object.scale.fromArray(item.scale);
+      if (item.collision !== undefined) object.userData.editorCollision = item.collision;
+      object.userData.editorColliderShape = item.colliderShape || 'box';
+      object.userData.editorCollider = item.collider || null;
     }
     for (const object of createdObjects.values()) scene.remove(object);
     createdObjects.clear();
@@ -545,6 +562,7 @@ export function createWorldEditor(scene, camera, renderer, notify = () => {}) {
     $('#we-undo').disabled = false; $('#we-redo').disabled = !redoStack.length; setStatus('Redo complete');
   }
 
+  let terrainBrushImage = null;
   function paintTerrain(uv) {
     if (!selected || !uv) return;
     if (!selected.userData.editorPaintCanvas) {
@@ -557,10 +575,12 @@ export function createWorldEditor(scene, camera, renderer, notify = () => {}) {
     }
     const canvas = selected.userData.editorPaintCanvas, ctx = canvas.getContext('2d');
     const x = uv.x * canvas.width, y = (1 - uv.y) * canvas.height, radius = Number($('#we-brush-size').value) * 5;
-    const gradient = ctx.createRadialGradient(x, y, radius * 0.08, x, y, radius);
-    gradient.addColorStop(0, terrainPaintColour); gradient.addColorStop(1, terrainPaintColour + '00');
+    ctx.save();
     ctx.globalAlpha = THREE.MathUtils.clamp(Number($('#we-brush-strength').value) / 2, 0.15, 1);
-    ctx.fillStyle = gradient; ctx.beginPath(); ctx.arc(x, y, radius, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = 1;
+    ctx.beginPath(); ctx.arc(x, y, radius, 0, Math.PI * 2); ctx.clip();
+    if (terrainBrushImage) ctx.drawImage(terrainBrushImage, x - radius, y - radius, radius * 2, radius * 2);
+    else { ctx.fillStyle = terrainPaintColour; ctx.fillRect(x - radius, y - radius, radius * 2, radius * 2); }
+    ctx.restore();
     selected.userData.editorPaintTexture.needsUpdate = true;
   }
 
@@ -692,6 +712,37 @@ export function createWorldEditor(scene, camera, renderer, notify = () => {}) {
   $('#we-apply-all-materials').addEventListener('click', () => { if (!selected) return; historyMark(); const colour = $('#we-color').value; selected.traverse(child => { if (!child.isMesh) return; const materials = Array.isArray(child.material) ? child.material : [child.material]; materials.forEach(material => { if (material?.color) { material.color.set(colour); material.needsUpdate = true; } }); }); setStatus('Colour applied to all model meshes'); });
   $('#we-paint').addEventListener('click', () => { terrainPaintMode = !terrainPaintMode; sculptEnabled = false; $('#we-sculpt').textContent = 'Enable sculpt'; $('#we-paint').textContent = terrainPaintMode ? 'Painting enabled' : 'Paint textures'; setStatus(terrainPaintMode ? 'Choose a terrain material and paint' : 'Painting disabled'); });
   $('#we-paint-type').addEventListener('change', event => { terrainPaintColour = event.target.value; });
+  $('#we-terrain-texture').addEventListener('click', () => $('#we-terrain-texture-file').click());
+  $('#we-terrain-texture-file').addEventListener('change', event => {
+    const file = event.target.files?.[0]; if (!file) return;
+    const url = URL.createObjectURL(file); const image = new Image();
+    image.onload = () => { terrainBrushImage = image; URL.revokeObjectURL(url); setStatus('Paint texture loaded · enable Paint textures and drag on terrain'); };
+    image.onerror = () => { URL.revokeObjectURL(url); setStatus('Could not load paint image'); };
+    image.src = url; event.target.value = '';
+  });
+  $('#we-terrain-resize').addEventListener('click', () => {
+    if (!selected?.userData.editorTerrain) return;
+    const width = THREE.MathUtils.clamp(Number($('#we-terrain-width').value) || 60, 10, 2000);
+    const depth = THREE.MathUtils.clamp(Number($('#we-terrain-depth').value) || 60, 10, 2000);
+    const segments = Math.round(THREE.MathUtils.clamp(Number($('#we-terrain-resolution').value) || 48, 8, 256));
+    historyMark();
+    const old = selected.geometry, attr = old.attributes.position;
+    const oldWidth = selected.userData.editorTerrainSize?.[0] || 60, oldDepth = selected.userData.editorTerrainSize?.[1] || 60;
+    const oldX = attr.count ? Math.round(Math.sqrt(attr.count)) - 1 : 48;
+    const oldZ = oldX;
+    const heights = Array.from({length: oldZ + 1}, (_, z) => Array.from({length: oldX + 1}, (_, x) => attr.getY(z * (oldX + 1) + x)));
+    const geometry = new THREE.PlaneGeometry(width, depth, segments, segments); geometry.rotateX(-Math.PI / 2);
+    const next = geometry.attributes.position;
+    const sample = (gx, gz) => {
+      const fx = THREE.MathUtils.clamp((gx / segments + .5) * oldX, 0, oldX), fz = THREE.MathUtils.clamp((gz / segments + .5) * oldZ, 0, oldZ);
+      const x0 = Math.floor(fx), z0 = Math.floor(fz), x1 = Math.min(oldX, x0 + 1), z1 = Math.min(oldZ, z0 + 1), tx = fx - x0, tz = fz - z0;
+      return THREE.MathUtils.lerp(THREE.MathUtils.lerp(heights[z0][x0], heights[z0][x1], tx), THREE.MathUtils.lerp(heights[z1][x0], heights[z1][x1], tx), tz);
+    };
+    for (let z = 0; z <= segments; z++) for (let x = 0; x <= segments; x++) next.setY(z * (segments + 1) + x, sample(x, z));
+    next.needsUpdate = true; geometry.computeVertexNormals(); geometry.computeBoundingBox(); geometry.computeBoundingSphere();
+    selected.geometry = geometry; old.dispose(); selected.userData.editorTerrainSize = [width, depth]; selected.userData.editorTerrainSegments = segments;
+    selected.updateMatrixWorld(true); boxHelper.setFromObject(selected); setStatus('Terrain resized · sculpted heights preserved; triangle collision follows new surface');
+  });
   $('#we-sculpt').addEventListener('click', () => { terrainPaintMode = false; $('#we-paint').textContent = 'Paint textures';
     if (!selected?.userData.editorTerrain) return;
     sculptEnabled = !sculptEnabled;
@@ -853,7 +904,9 @@ export function createWorldEditor(scene, camera, renderer, notify = () => {}) {
     },
     getCollisionBounds() {
       const bounds = [];
-      for (const object of createdObjects.values()) {
+      assignKeys();
+      for (const object of scene.children) {
+        if (!isSelectable(object)) continue;
         // Terrain collision is handled by its real triangles in getTerrainHeight,
         // never by a rectangular box collider.
         if (object.userData.editorTerrain || !object.userData.editorCollision) continue;
