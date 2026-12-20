@@ -571,7 +571,7 @@ for(const side of [-1,1]){
   }
 }
 
-player.position.set(0,heightAt(0,5),5);player.rotation.y=Math.PI;
+player.position.set(0,heightAt(0,8),8);player.rotation.y=Math.PI;
 // Simple fictional weapon props attached to the player's right hand.
 const weaponRoot=new THREE.Group();weaponRoot.position.set(0,-.12,-.02);lowerArms[1].add(weaponRoot);
 
