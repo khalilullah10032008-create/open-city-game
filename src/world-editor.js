@@ -58,6 +58,12 @@ export function createWorldEditor(scene, camera, renderer, notify = () => {}) {
   let selected = null;
   let sculptEnabled = false;
   let sculptDirection = 1;
+  let terrainPaintMode = false;
+  let terrainPaintColour = '#4f7d3b';
+  let activeMaterialIndex = 0;
+  const undoStack = [];
+  const redoStack = [];
+  const deletedObjects = new Map();
   const createdObjects = new Map();
   const deletedKeys = new Set();
   const gltfLoader = new GLTFLoader();
@@ -76,10 +82,12 @@ export function createWorldEditor(scene, camera, renderer, notify = () => {}) {
     '<label class="we-snap"><input id="we-snap" type="checkbox"> Snap movement / rotation</label>',
     '<div class="we-section-title">CREATE OBJECT</div>',
     '<div class="we-tools we-add"><button data-add="box">＋ Cube</button><button data-add="sphere">＋ Sphere</button><button data-add="cylinder">＋ Cylinder</button><button data-add="cone">＋ Cone</button><button data-add="building">＋ Building</button><button data-add="road">＋ Road</button><button data-add="tree">＋ Tree</button><button data-add="terrain">＋ Terrain</button></div>',
-    '<div class="we-section-title">MATERIAL</div><div class="we-material"><label>Colour<input id="we-color" type="color" value="#b9aa91" disabled></label><label>Roughness<input id="we-roughness" type="range" min="0" max="1" step="0.01" value="0.8" disabled></label><label>Metalness<input id="we-metalness" type="range" min="0" max="1" step="0.01" value="0" disabled></label></div>',
-    '<div class="we-section-title">PHYSICS / COLLISION</div><label class="we-snap"><input id="we-collision" type="checkbox" disabled> Solid collision</label>',
+    '<div class="we-section-title">MATERIAL SLOTS</div><div class="we-material"><label>Mesh / material slot<select id="we-material-slot" disabled><option value="0">Slot 1</option></select></label><label>Colour<input id="we-color" type="color" value="#b9aa91" disabled></label><label>Roughness<input id="we-roughness" type="range" min="0" max="1" step="0.01" value="0.8" disabled></label><label>Metalness<input id="we-metalness" type="range" min="0" max="1" step="0.01" value="0" disabled></label></div>',
+    '<div class="we-section-title">PHYSICS / COLLISION</div><label class="we-snap"><input id="we-collision" type="checkbox" disabled> Solid collision</label><label class="we-range">Collider shape <select id="we-collider-shape" disabled><option value="box">Box</option><option value="sphere">Sphere (bounds approximation)</option><option value="capsule">Capsule (bounds approximation)</option><option value="mesh">Mesh bounds</option></select></label>',
     '<div class="we-actions"><button id="we-texture" disabled>Apply image texture</button><input id="we-texture-file" type="file" accept="image/png,image/jpeg,image/webp" hidden></div>',
-    '<div class="we-section-title">TERRAIN SCULPT</div><div class="we-tools"><button id="we-sculpt" disabled>Enable brush</button><button id="we-raise" class="active">Raise</button><button id="we-lower">Lower</button></div><label class="we-range">Brush size <input id="we-brush-size" type="range" min="2" max="20" value="7"></label><label class="we-range">Strength <input id="we-brush-strength" type="range" min="0.1" max="3" step="0.1" value="0.8"></label>',
+    '<div class="we-section-title">TERRAIN SCULPT & PAINT</div><div class="we-tools"><button id="we-sculpt" disabled>Enable sculpt</button><button id="we-raise" class="active">Raise</button><button id="we-lower">Lower</button></div><div class="we-tools"><button id="we-paint" disabled>Paint textures</button><select id="we-paint-type"><option value="#4f7d3b">Grass</option><option value="#c7ad78">Sand</option><option value="#777777">Rock</option><option value="#34383d">Road</option></select></div><label class="we-range">Brush size <input id="we-brush-size" type="range" min="2" max="20" value="7"></label><label class="we-range">Strength <input id="we-brush-strength" type="range" min="0.1" max="3" step="0.1" value="0.8"></label>',
+    '<div class="we-section-title">ASSET BROWSER</div><div id="we-assets" class="we-assets"><div class="we-empty">Built-in shapes and uploaded models appear here.</div></div>',
+    '<div class="we-tools"><button id="we-undo" disabled>Undo</button><button id="we-redo" disabled>Redo</button></div>',
     '<div class="we-section-title">SELECTED OBJECT</div><div class="we-selected" id="we-selected">Nothing selected</div>',
     '<div class="we-inspector" id="we-inspector">',
     '<label>Name<input id="we-name" type="text" disabled></label>',
@@ -118,14 +126,24 @@ export function createWorldEditor(scene, camera, renderer, notify = () => {}) {
     $('#we-roughness').disabled = !mesh;
     $('#we-metalness').disabled = !mesh;
     $('#we-collision').disabled = !enabled;
+    $('#we-collider-shape').disabled = !enabled;
     $('#we-texture').disabled = !firstMesh(selected);
+    $('#we-material-slot').disabled = !mesh;
     $('#we-sculpt').disabled = !selected?.userData.editorTerrain;
+    $('#we-paint').disabled = !selected?.userData.editorTerrain;
     ui.querySelectorAll('.we-inspector [data-vector]').forEach(input => { input.disabled = !enabled; });
     if (!selected) return;
     $('#we-name').value = selected.name || selected.userData.editorKind || 'Scene object';
-    if (mesh?.material?.color) $('#we-color').value = '#' + mesh.material.color.getHexString();
-    if (mesh?.material) { $('#we-roughness').value = mesh.material.roughness ?? 0.8; $('#we-metalness').value = mesh.material.metalness ?? 0; }
+    const slots = [];
+    selected.traverse(child => { if (child.isMesh) { const materials = Array.isArray(child.material) ? child.material : [child.material]; materials.forEach((material, index) => slots.push({ material, label: (child.name || 'Mesh') + ' · ' + (index + 1) })); } });
+    const slotSelect = $('#we-material-slot');
+    slotSelect.replaceChildren(...slots.map((slot, index) => { const option = document.createElement('option'); option.value = String(index); option.textContent = slot.label; return option; }));
+    activeMaterialIndex = Math.min(activeMaterialIndex, Math.max(0, slots.length - 1)); slotSelect.value = String(activeMaterialIndex);
+    const material = slots[activeMaterialIndex]?.material;
+    if (material?.color) $('#we-color').value = '#' + material.color.getHexString();
+    if (material) { $('#we-roughness').value = material.roughness ?? 0.8; $('#we-metalness').value = material.metalness ?? 0; }
     $('#we-collision').checked = !!selected.userData.editorCollision;
+    $('#we-collider-shape').value = selected.userData.editorColliderShape || 'box';
     const values = {
       position: selected.position.toArray(),
       rotation: [selected.rotation.x, selected.rotation.y, selected.rotation.z].map(v => THREE.MathUtils.radToDeg(v)),
@@ -300,16 +318,17 @@ export function createWorldEditor(scene, camera, renderer, notify = () => {}) {
       roughness: firstMesh(object)?.material?.roughness ?? 0.8,
       metalness: firstMesh(object)?.material?.metalness ?? 0,
       collision: !!object.userData.editorCollision,
+      colliderShape: object.userData.editorColliderShape || 'box',
       assetId: object.userData.editorAssetId || null,
       textureId: object.userData.editorTextureId || null,
       terrainVertices: object.userData.editorTerrain ? Array.from(object.geometry.attributes.position.array) : null,
       name: object.name || ''
     }));
-    return { version: 2, transforms, created, deleted: [...deletedKeys] };
+    return { version: 3, transforms, created, deleted: [...deletedKeys] };
   }
 
   function applyData(data) {
-    if (!data || data.version !== 2) throw new Error('Unsupported world file. Please export a fresh version 2 world file.');
+    if (!data || ![2, 3].includes(data.version)) throw new Error('Unsupported world file. Please export a fresh OPEN CITY world file.');
     assignKeys();
     const byKey = new Map(scene.children.map(root => [root.userData.editorKey, root]));
     for (const key of data.deleted || []) {
