@@ -269,6 +269,11 @@ export function createWorldEditor(scene, camera, renderer, notify = () => {}) {
     if (saved) {
       const mesh = firstMesh(object);
       if (mesh?.material && saved.color != null) { mesh.material.color.setHex(saved.color); mesh.material.roughness = saved.roughness ?? mesh.material.roughness; mesh.material.metalness = saved.metalness ?? mesh.material.metalness; }
+      if (saved.terrainVertices && object.userData.editorTerrain && saved.terrainVertices.length === object.geometry.attributes.position.array.length) {
+        object.geometry.attributes.position.array.set(saved.terrainVertices);
+        object.geometry.attributes.position.needsUpdate = true;
+        object.geometry.computeVertexNormals(); object.geometry.computeBoundingBox(); object.geometry.computeBoundingSphere();
+      }
       object.position.fromArray(saved.position);
       object.rotation.set(...saved.rotation);
       object.scale.fromArray(saved.scale);
@@ -298,6 +303,7 @@ export function createWorldEditor(scene, camera, renderer, notify = () => {}) {
       collision: !!object.userData.editorCollision,
       assetId: object.userData.editorAssetId || null,
       textureId: object.userData.editorTextureId || null,
+      terrainVertices: object.userData.editorTerrain ? Array.from(object.geometry.attributes.position.array) : null,
       name: object.name || ''
     }));
     return { version: 2, transforms, created, deleted: [...deletedKeys] };
@@ -323,7 +329,8 @@ export function createWorldEditor(scene, camera, renderer, notify = () => {}) {
     createdObjects.clear();
     for (const item of data.created || []) {
       if (item.kind === 'uploaded') continue;
-      makeCreated(item.kind, null, item);
+      const object = makeCreated(item.kind, null, item);
+      if (item.textureId) applyStoredTexture(object, item.textureId);
     }
     loadSavedUploads(data.created || []);
     setSelected(null);
@@ -634,6 +641,8 @@ export function createWorldEditor(scene, camera, renderer, notify = () => {}) {
     $('#we-delete').disabled = true;
     setStatus('Object deleted · click Save changes to keep it');
   });
+  $('#we-upload').addEventListener('click', () => $('#we-upload-file').click());
+  $('#we-upload-file').addEventListener('change', event => { const file = event.target.files?.[0]; if (file) uploadModel(file); event.target.value = ''; });
   $('#we-save').addEventListener('click', saveLocal);
   $('#we-export').addEventListener('click', downloadJson);
   $('#we-import').addEventListener('click', () => $('#we-file').click());
