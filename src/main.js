@@ -164,33 +164,34 @@ function carCompoundHitsBox(object,b){
   for(const x of [-.78,0,.78]){add(x,-2.12,.32);add(x,2.12,.32);}
   return circles.some(p=>circleHitsBox(p.x,p.z,p.r,b));
 }
-function boxClearance(x,z,b){
-  const dx=Math.max(b.minX-x,0,x-b.maxX),dz=Math.max(b.minZ-z,0,z-b.maxZ);
-  if(dx>0||dz>0)return Math.hypot(dx,dz);
-  return -Math.min(x-b.minX,b.maxX-x,z-b.minZ,b.maxZ-z);
+function circleBoxPenetration(x,z,radius,b){
+  const px=THREE.MathUtils.clamp(x,b.minX,b.maxX),pz=THREE.MathUtils.clamp(z,b.minZ,b.maxZ);
+  const dx=x-px,dz=z-pz,dist=Math.hypot(dx,dz);
+  if(dist>1e-8)return radius-dist;
+  return radius+Math.min(x-b.minX,b.maxX-x,z-b.minZ,b.maxZ-z);
+}
+function collisionPenetration(x,z,radius,object,b){
+  if(object&&radius>1){
+    const yaw=object.rotation.y,c=Math.cos(yaw),sn=Math.sin(yaw);
+    const circles=[];
+    const add=(lx,lz,r)=>circles.push({x:x+lx*c+lz*sn,z:z-lx*sn+lz*c,r});
+    add(0,0,1.02);add(0,-1.05,.83);add(0,1.05,.83);
+    add(-.72,-.72,.48);add(.72,-.72,.48);add(-.72,.72,.48);add(.72,.72,.48);
+    for(const lx of [-1.02,1.02])for(const lz of [-1.42,1.42])add(lx,lz,.43);
+    for(const lx of [-1.08,1.08])for(const lz of [-.75,0,.75])add(lx,lz,.27);
+    for(const lx of [-.78,0,.78]){add(lx,-2.12,.32);add(lx,2.12,.32);}
+    return Math.max(...circles.map(p=>circleBoxPenetration(p.x,p.z,p.r,b)));
+  }
+  return circleBoxPenetration(x,z,radius,b);
 }
 function collidesAt(x,z,radius,object=null,fromX=null,fromZ=null){
-  const isVehicle=!!object&&radius>1;
-  const testObject=isVehicle?{position:{x,z},rotation:object.rotation}:null;
   return solidColliders.some(b=>{
-    // Ignore vertical geometry that is clearly above or below the moving actor.
-    if(object&&Number.isFinite(b.minY)&&Number.isFinite(b.maxY)){
-      const actorBottom=object.position.y||0,actorTop=actorBottom+(isVehicle?1.8:2.0);
-      if(actorTop<b.minY+.05||actorBottom>b.maxY-.05)return false;
-    }
-    const hit=isVehicle?carCompoundHitsBox(testObject,b):circleHitsBox(x,z,radius,b);
-    if(!hit)return false;
-    // If already overlapping, allow only movement that reduces penetration.
-    // This lets a character escape a bad spawn or stale collider without disabling collisions.
+    const penetration=collisionPenetration(x,z,radius,object,b);
+    if(penetration<=0)return false;
     if(fromX!==null&&fromZ!==null){
-      const wasHit=isVehicle
-        ? carCompoundHitsBox({position:{x:fromX,z:fromZ},rotation:object.rotation},b)
-        : circleHitsBox(fromX,fromZ,radius,b);
-      if(wasHit){
-        const oldClearance=boxClearance(fromX,fromZ,b);
-        const newClearance=boxClearance(x,z,b);
-        if(newClearance>oldClearance+1e-5)return false;
-      }
+      const oldPenetration=collisionPenetration(fromX,fromZ,radius,object,b);
+      // Let an actor continue along a surface or escape an overlap, but never move deeper into it.
+      if(oldPenetration>0&&penetration<=oldPenetration+.012)return false;
     }
     return true;
   });
@@ -1525,7 +1526,7 @@ function animate(){requestAnimationFrame(animate);const dt=Math.min(clock.getDel
   o.rotation.y+=steer*limit*(v.speed>=0?1:-1)*dt*(1.5+factor*1.5);
   for(const w of v.wheels){if(w.front)w.pivot.rotation.y=steer*limit;(w.rollPivot||w.pivot).rotation[w.rollAxis||'x']-=v.speed*dt/.42;}
   const bx=o.position.x,bz=o.position.z;const carBlocked=moveWithCollision(o,-Math.sin(o.rotation.y)*v.speed*dt,-Math.cos(o.rotation.y)*v.speed*dt,1.35,o);
-  if(carBlocked|| (o.position.x===bx&&o.position.z===bz))v.speed=0;
+  if(o.position.x===bx&&o.position.z===bz)v.speed=0; // A wall-slide is movement, not a full stop.
   // Chassis sits above the terrain; pitch follows the axle-to-axle road gradient.
    // Four wheel contact points sample the live triangle terrain surface.
    const rightX=Math.cos(o.rotation.y),rightZ=-Math.sin(o.rotation.y);
