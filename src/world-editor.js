@@ -53,6 +53,11 @@ export function createWorldEditor(scene, camera, renderer, notify = () => {}) {
   const boxHelper = new THREE.BoxHelper(new THREE.Object3D(), 0xe7b85d);
   boxHelper.visible = false;
   scene.add(boxHelper);
+  const brushHelper = new THREE.Mesh(new THREE.RingGeometry(0.94, 1, 64), new THREE.MeshBasicMaterial({ color: 0xffd36a, side: THREE.DoubleSide, depthTest: false, transparent: true, opacity: 0.95 }));
+  brushHelper.rotation.x = -Math.PI / 2;
+  brushHelper.renderOrder = 1000;
+  brushHelper.visible = false;
+  scene.add(brushHelper);
 
   let active = false;
   let selected = null;
@@ -204,11 +209,18 @@ export function createWorldEditor(scene, camera, renderer, notify = () => {}) {
       transform.attach(selected);
       boxHelper.setFromObject(selected);
       boxHelper.visible = true;
+      sculptEnabled = !!selected.userData.editorTerrain;
+      terrainPaintMode = false;
+      $('#we-sculpt').textContent = sculptEnabled ? 'Brush enabled' : 'Enable brush';
+      $('#we-paint').textContent = 'Paint textures';
+      brushHelper.visible = sculptEnabled;
       selectedLabel.textContent = selected.name || selected.userData.editorKind || 'Scene object';
       $('#we-delete').disabled = false;
     } else {
       transform.detach();
       boxHelper.visible = false;
+      brushHelper.visible = false;
+      sculptEnabled = false;
       selectedLabel.textContent = 'Nothing selected';
       $('#we-delete').disabled = true;
     }
@@ -544,8 +556,12 @@ export function createWorldEditor(scene, camera, renderer, notify = () => {}) {
     pointer.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
     raycaster.setFromCamera(pointer, camera);
     const hit = raycaster.intersectObject(selected, false)[0];
-    if (!hit) return false;
-    historyMark();
+    if (!hit) { brushHelper.visible = false; return false; }
+    brushHelper.visible = true;
+    brushHelper.position.copy(hit.point).add(new THREE.Vector3(0, 0.035, 0));
+    const brushSize = Number($('#we-brush-size').value);
+    brushHelper.scale.setScalar(brushSize);
+    if (event.type === 'pointerdown') historyMark();
     const geometry = selected.geometry;
     if (terrainPaintMode) { paintTerrain(hit.uv); return true; }
     const position = geometry.attributes.position;
@@ -565,6 +581,8 @@ export function createWorldEditor(scene, camera, renderer, notify = () => {}) {
     geometry.computeVertexNormals();
     geometry.computeBoundingBox();
     geometry.computeBoundingSphere();
+    selected.updateMatrixWorld(true);
+    boxHelper.setFromObject(selected);
     return true;
   }
 
@@ -655,8 +673,9 @@ export function createWorldEditor(scene, camera, renderer, notify = () => {}) {
   $('#we-sculpt').addEventListener('click', () => { terrainPaintMode = false; $('#we-paint').textContent = 'Paint textures';
     if (!selected?.userData.editorTerrain) return;
     sculptEnabled = !sculptEnabled;
+    brushHelper.visible = sculptEnabled;
     $('#we-sculpt').textContent = sculptEnabled ? 'Brush enabled' : 'Enable brush';
-    setStatus(sculptEnabled ? 'Click the terrain to sculpt' : 'Terrain brush disabled');
+    setStatus(sculptEnabled ? 'Drag on the terrain to sculpt' : 'Terrain brush disabled');
   });
   $('#we-raise').addEventListener('click', () => { sculptDirection = 1; $('#we-raise').classList.add('active'); $('#we-lower').classList.remove('active'); });
   $('#we-lower').addEventListener('click', () => { sculptDirection = -1; $('#we-lower').classList.add('active'); $('#we-raise').classList.remove('active'); });
@@ -741,6 +760,17 @@ export function createWorldEditor(scene, camera, renderer, notify = () => {}) {
     event.target.value = '';
   });
   renderer.domElement.addEventListener('pointerdown', event => { if (sculptAt(event)) { event.preventDefault(); setStatus('Terrain sculpted'); } });
+  renderer.domElement.addEventListener('pointermove', event => {
+    if (!active || !selected?.userData.editorTerrain || (!sculptEnabled && !terrainPaintMode)) return;
+    const rect = renderer.domElement.getBoundingClientRect();
+    pointer.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+    pointer.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+    raycaster.setFromCamera(pointer, camera);
+    const hit = raycaster.intersectObject(selected, false)[0];
+    if (hit) { brushHelper.visible = true; brushHelper.position.copy(hit.point).add(new THREE.Vector3(0, 0.035, 0)); brushHelper.scale.setScalar(Number($('#we-brush-size').value)); }
+    else brushHelper.visible = false;
+    if ((event.buttons & 1) && (sculptEnabled || terrainPaintMode)) { sculptAt(event); event.preventDefault(); }
+  });
   renderer.domElement.addEventListener('click', pick);
   addEventListener('keydown', event => {
     if (event.code === 'F2') { event.preventDefault(); toggle(); return; }
@@ -758,6 +788,13 @@ export function createWorldEditor(scene, camera, renderer, notify = () => {}) {
 
   return {
     get isActive() { return active; },
+    getTerrainHeight(x, z) {
+      const terrains = [...createdObjects.values()].filter(object => object.userData.editorTerrain && object.visible);
+      if (!terrains.length) return 0;
+      const down = new THREE.Raycaster(new THREE.Vector3(x, 500, z), new THREE.Vector3(0, -1, 0), 0, 1000);
+      const hits = down.intersectObjects(terrains, false);
+      return hits.length ? hits[0].point.y : 0;
+    },
     getCollisionBounds() {
       const bounds = [];
       for (const object of createdObjects.values()) {
@@ -780,6 +817,7 @@ export function createWorldEditor(scene, camera, renderer, notify = () => {}) {
     toggle,
     dispose() {
       renderer.domElement.removeEventListener('click', pick);
+      brushHelper.geometry.dispose(); brushHelper.material.dispose(); scene.remove(brushHelper);
       transform.dispose();
       orbit.dispose();
       ui.remove();
