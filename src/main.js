@@ -654,7 +654,7 @@ player.add(playerAvatar);
 playerAvatar.add(weaponRoot);
 weaponRoot.position.set(.34,1.05,-.22);
 weaponRoot.rotation.set(0,0,0);
-let playerMixer=null;
+let playerMixer=null,remyAvatar=null;
 let playerActions={};
 let activePlayerAction=null;
 let playerAnimationState='idle';
@@ -776,7 +776,25 @@ characterLoader.load('/models/Remy.fbx',(avatar)=>{
     }
   });
   playerAvatar.add(avatar);
-  avatar.visible=false;legacyPlayerVisual.visible=true; // Keep the visible procedural player while Remy remains a hidden animation reference.
+  remyAvatar=avatar;
+  avatar.visible=true;
+  avatar.traverse(node=>{
+    node.visible=true;
+    if(node.isMesh){
+      node.frustumCulled=false;
+      node.castShadow=true;
+      node.receiveShadow=true;
+      if(node.material){
+        const mats=Array.isArray(node.material)?node.material:[node.material];
+        for(const material of mats){
+          if(material){material.side=THREE.DoubleSide;material.needsUpdate=true;}
+        }
+      }
+    }
+  });
+  playerAvatar.position.set(0,0,0);
+  playerAvatar.scale.set(1,1,1);
+  legacyPlayerVisual.visible=false; // Use Remy, not the procedural capsule character.
 
   // Map Remy's Mixamo bones for gameplay poses and weapon attachment.
   const normalizeBoneName=name=>(name||'').toLowerCase().replace(/[^a-z0-9]/g,'').replace(/\\d+$/,'');
@@ -934,8 +952,11 @@ characterLoader.load('/models/Remy.fbx',(avatar)=>{
   },undefined,error=>console.error('Idle FBX load failed:',error));
 
   avatar.visible=true;
-  legacyPlayerVisual.visible=false;
   playerAvatar.visible=true;
+  legacyPlayerVisual.visible=false;
+  avatar.updateMatrixWorld(true);
+  const remyFinalBounds=new THREE.Box3().setFromObject(avatar);
+  console.info('Remy final visible bounds:',remyFinalBounds.getSize(new THREE.Vector3()),'world position:',player.getWorldPosition(new THREE.Vector3()));
   console.info('Remy character loaded; embedded clips:',(avatar.animations||[]).map(clip=>clip.name));
   notify('Remy character ready');
 },undefined,error=>{
@@ -1516,6 +1537,13 @@ function animate(){requestAnimationFrame(animate);const dt=Math.min(clock.getDel
   // Do not prune scene children here: World Editor transform, selection and brush helpers live in the scene.
   syncEditorColliders();if(worldEditor.isActive){worldEditor.update(dt);renderer.render(scene,camera);return;}
  if(playerMixer)playerMixer.update(dt);
+ // Keep imported Remy visible under the moving player root.
+ if(remyAvatar){
+   player.visible=true;
+   playerAvatar.visible=true;
+   remyAvatar.visible=true;
+   legacyPlayerVisual.visible=false;
+ }
  // Complete weapon reloads and fade temporary shot tracers.
  if(reloading&&performance.now()>=reloadEnds){const w=weaponData[weaponIndex];w.ammo=w.capacity;reloading=false;updateWeaponHud();notify('Reload complete');}
  for(let i=shotEffects.length-1;i>=0;i--){const fx=shotEffects[i];fx.life-=dt;fx.object.material.opacity=Math.max(0,fx.life/.075);if(fx.life<=0){scene.remove(fx.object);fx.object.geometry.dispose();fx.object.material.dispose();shotEffects.splice(i,1);}}
