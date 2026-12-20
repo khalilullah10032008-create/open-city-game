@@ -431,7 +431,9 @@ let mainShop=null;
 let shopDoor=null;
 for(let x=-4;x<=4;x++)for(let z=-4;z<=4;z++){
   const isSpecialLot=(x===-1&&z===0)||(x===1&&z===0);
-  const keepBuilding=isSpecialLot||((Math.abs(x*13+z*7)%4)!==0);
+  // Reserve the four central lots for the civic park; keep buildings outside its footprint.
+  const reservedForCentralPark=Math.abs(x*30+15)<38&&Math.abs(z*30+15)<38;
+  const keepBuilding=!reservedForCentralPark&&(isSpecialLot||((Math.abs(x*13+z*7)%4)!==0));
   if(!(x===0&&z===0)&&keepBuilding){
     // Place each building in the middle of its city block, safely between roads.
     const isPakistaniHouse=x===-1&&z===0;
