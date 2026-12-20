@@ -1509,7 +1509,14 @@ function placeCameraWithCollision(target,desired,dt){
   else cameraSafeDistance=THREE.MathUtils.lerp(cameraSafeDistance,desiredDistance,1-Math.exp(-4*dt));
   camera.position.copy(target).addScaledVector(cameraDirection,Math.min(cameraSafeDistance,desiredDistance,wantedDistance));
 }
-function animate(){requestAnimationFrame(animate);const dt=Math.min(clock.getDelta(),.04);syncEditorColliders();if(worldEditor.isActive){worldEditor.update(dt);renderer.render(scene,camera);return;}
+function animate(){requestAnimationFrame(animate);const dt=Math.min(clock.getDelta(),.04);
+  // Keep only the editable terrain, player and lights in the starter map.
+  // Editor-added objects are retained when explicitly created by the user.
+  for(const object of [...scene.children]){
+    if(object===player||object===terrain||object.isLight||object.userData?.editorObject||object.userData?.editorTerrain)continue;
+    scene.remove(object);
+  }
+  syncEditorColliders();if(worldEditor.isActive){worldEditor.update(dt);renderer.render(scene,camera);return;}
  if(playerMixer)playerMixer.update(dt);
  // Complete weapon reloads and fade temporary shot tracers.
  if(reloading&&performance.now()>=reloadEnds){const w=weaponData[weaponIndex];w.ammo=w.capacity;reloading=false;updateWeaponHud();notify('Reload complete');}
