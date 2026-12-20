@@ -246,12 +246,12 @@ export function createWorldEditor(scene, camera, renderer, notify = () => {}) {
 
   function isSelectable(root) {
     if (!root || root === transform.getHelper() || root === boxHelper) return false;
-    if (root.userData.editorIgnore || root.isLight || root.isInstancedMesh || root.isLine || root.isLineSegments) return false;
-    if (root.name && /player|pedestrian|traffic|camera|weapon|ocean|water/i.test(root.name) && !root.userData.editorTerrain) return false;
+    if (root.userData.editorIgnore || root.isLight || root.isLine || root.isLineSegments) return false;
+    if (root.name && /player|pedestrian|traffic|camera|weapon/i.test(root.name) && !root.userData.editorTerrain) return false;
     const bounds = new THREE.Box3().setFromObject(root);
     if (bounds.isEmpty()) return false;
     const size = bounds.getSize(new THREE.Vector3());
-    if (Math.max(size.x, size.y, size.z) > 700) return false;
+    if (Math.max(size.x, size.y, size.z) > 700 && !root.userData.editorTerrain) return false;
     return root.isMesh || root.isGroup;
   }
 
@@ -314,7 +314,7 @@ export function createWorldEditor(scene, camera, renderer, notify = () => {}) {
     }
     object.userData.editorCreated = true;
     object.userData.editorKind = kind;
-    object.userData.editorCollision = saved?.collision ?? (kind !== 'terrain');
+    object.userData.editorCollision = saved?.collision ?? !['terrain','road'].includes(kind);
     if (kind === 'terrain') { object.userData.editorTerrainSize = saved?.terrainSize || [60, 60]; object.userData.editorTerrainSegments = saved?.terrainSegments || 48; }
     object.userData.editorColliderShape = saved?.colliderShape || 'box';
     object.userData.editorCollider = saved?.collider || null;
@@ -728,8 +728,8 @@ export function createWorldEditor(scene, camera, renderer, notify = () => {}) {
     historyMark();
     const old = selected.geometry, attr = old.attributes.position;
     const oldWidth = selected.userData.editorTerrainSize?.[0] || 60, oldDepth = selected.userData.editorTerrainSize?.[1] || 60;
-    const oldX = attr.count ? Math.round(Math.sqrt(attr.count)) - 1 : 48;
-    const oldZ = oldX;
+    const oldX = old.parameters?.widthSegments ?? (attr.count ? Math.round(Math.sqrt(attr.count)) - 1 : 48);
+    const oldZ = old.parameters?.heightSegments ?? oldX;
     const heights = Array.from({length: oldZ + 1}, (_, z) => Array.from({length: oldX + 1}, (_, x) => attr.getY(z * (oldX + 1) + x)));
     const geometry = new THREE.PlaneGeometry(width, depth, segments, segments); geometry.rotateX(-Math.PI / 2);
     const next = geometry.attributes.position;
@@ -885,7 +885,7 @@ export function createWorldEditor(scene, camera, renderer, notify = () => {}) {
     getTerrainHeight(x, z) {
       // Triangle-accurate terrain contact: raycast the live, deformed terrain
       // geometry so hills and valleys are followed instead of using an AABB.
-      const terrains = [...createdObjects.values()].filter(object => object.userData.editorTerrain && object.visible);
+      const terrains = scene.children.filter(object => object.userData.editorTerrain && object.visible);
       if (!terrains.length) return 0;
       for (const terrain of terrains) terrain.updateMatrixWorld(true);
       const down = new THREE.Raycaster(new THREE.Vector3(x, 10000, z), new THREE.Vector3(0, -1, 0), 0, 20000);
@@ -894,7 +894,7 @@ export function createWorldEditor(scene, camera, renderer, notify = () => {}) {
     },
     getTerrainSurface(x, z) {
       // Expose the exact triangle hit and normal for grounded actors and vehicles.
-      const terrains = [...createdObjects.values()].filter(object => object.userData.editorTerrain && object.visible);
+      const terrains = scene.children.filter(object => object.userData.editorTerrain && object.visible);
       if (!terrains.length) return null;
       for (const terrain of terrains) terrain.updateMatrixWorld(true);
       const down = new THREE.Raycaster(new THREE.Vector3(x, 10000, z), new THREE.Vector3(0, -1, 0), 0, 20000);
