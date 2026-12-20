@@ -146,8 +146,17 @@ function makeConcreteMaterial(){
   return new THREE.MeshStandardMaterial({color:0xb5aa94,map:tex,roughness:1});
 }
 function roadSurface(w,d,material,x,y,z,repeatX,repeatY){
-  const m=material.clone();m.map=material.map.clone();m.map.repeat.set(repeatX,repeatY);m.map.wrapS=m.map.wrapT=THREE.RepeatWrapping;
-  const mesh=new THREE.Mesh(new THREE.PlaneGeometry(w,d),m);mesh.rotation.x=-Math.PI/2;mesh.position.set(x,y,z);mesh.receiveShadow=true;scene.add(mesh);return mesh;
+  // Materials such as park paths may be colour-only and have no texture map.
+  const m=material.clone();
+  if(material.map){
+    m.map=material.map.clone();
+    m.map.repeat.set(repeatX,repeatY);
+    m.map.wrapS=m.map.wrapT=THREE.RepeatWrapping;
+    m.map.needsUpdate=true;
+  }
+  const mesh=new THREE.Mesh(new THREE.PlaneGeometry(w,d),m);
+  mesh.rotation.x=-Math.PI/2;mesh.position.set(x,y,z);mesh.receiveShadow=true;
+  mesh.name='Road Surface';mesh.userData.editorCollision=false;scene.add(mesh);return mesh;
 }
 const roadMat=makeRoadSurfaceMaterial(),sidewalkMat=makeConcreteMaterial(), lineMat=mat(0xe8dfbb), glassMat=new THREE.MeshStandardMaterial({color:0x426477,metalness:.35,roughness:.3}), buildingMats=[0xc9b99e,0xb9a78c,0xd1c7b5,0x9b927f,0xd8cbb2,0xa9aaa2].map(c=>facade(c));
  
