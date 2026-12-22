@@ -886,13 +886,23 @@ export function createWorldEditor(scene, camera, renderer, notify = () => {}) {
     orbit.enabled = false;
     try { renderer.domElement.setPointerCapture(event.pointerId); } catch {}
   });
-  renderer.domElement.addEventListener('pointerup', event => {
-    if (lookPointer && event.pointerId === lookPointerId) stopEditorLook();
+  addEventListener('pointerup', event => {
+    if (lookPointer && (lookPointerId === null || event.pointerId === lookPointerId)) stopEditorLook();
   });
   renderer.domElement.addEventListener('pointercancel', stopEditorLook);
   addEventListener('blur', stopEditorLook);
   renderer.domElement.addEventListener('pointermove', event => {
-    if (!active || !lookPointer || event.pointerId !== lookPointerId) return;
+    if (!active) return;
+    // Recover the drag if the browser drops the initial right-button pointer event.
+    if (!lookPointer && (event.buttons & 2) === 2) {
+      lookPointer = true;
+      lookPointerId = event.pointerId;
+      lastLookX = event.clientX;
+      lastLookY = event.clientY;
+      orbit.enabled = false;
+      return;
+    }
+    if (!lookPointer || (lookPointerId !== null && event.pointerId !== lookPointerId)) return;
     const dx = event.clientX - lastLookX, dy = event.clientY - lastLookY;
     lastLookX = event.clientX;
     lastLookY = event.clientY;
