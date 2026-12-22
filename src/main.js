@@ -62,10 +62,8 @@ const facade=(color)=>makeFacadeMaterial(color);
 // OPEN CITY island world: a broad playable island surrounded by ocean.
 scene.background=new THREE.Color(0x78a9c4);
 scene.fog=new THREE.Fog(0x9bb9ca,260,1050);
-// Low ocean surface around the island. It sits below the shoreline so it cannot cover the terrain edge.
-const ocean=new THREE.Mesh(new THREE.PlaneGeometry(2200,2200),new THREE.MeshStandardMaterial({color:0x397f9c,roughness:.72,metalness:0}));
-ocean.name='Surrounding Ocean';
-ocean.rotation.x=-Math.PI/2;ocean.position.y=-5.0;ocean.receiveShadow=false;scene.add(ocean);
+// Ocean plane removed: it appeared as a large blue wall beyond the island edge.
+ // The sky background remains; add water later as a shoreline-following surface.
 // Shared island height function is used by terrain, forests and desert props.
 const islandWidth=1100,islandDepth=900;
 let islandTerrainMesh=null;
