@@ -869,15 +869,38 @@ export function createWorldEditor(scene, camera, renderer, notify = () => {}) {
     if (event.code === 'Escape') { if (lookPointer) { lookPointer = false; orbit.enabled = true; } else toggle(false); }
   });
   addEventListener('keyup', event => { flyKeys.delete(event.code); });
-  renderer.domElement.addEventListener('pointerdown', event => { if (!active || event.button !== 2) return; lookPointer = true; lastLookX = event.clientX; lastLookY = event.clientY; orbit.enabled = false; });
-  addEventListener('pointerup', event => { if (event.button === 2 && lookPointer) { lookPointer = false; orbit.enabled = active; } });
+  let lookPointerId = null;
+  const stopEditorLook = () => {
+    if (!lookPointer) return;
+    lookPointer = false;
+    lookPointerId = null;
+    orbit.enabled = active;
+  };
+  renderer.domElement.addEventListener('pointerdown', event => {
+    if (!active || event.button !== 2) return;
+    event.preventDefault();
+    lookPointer = true;
+    lookPointerId = event.pointerId;
+    lastLookX = event.clientX;
+    lastLookY = event.clientY;
+    orbit.enabled = false;
+    try { renderer.domElement.setPointerCapture(event.pointerId); } catch {}
+  });
+  renderer.domElement.addEventListener('pointerup', event => {
+    if (lookPointer && event.pointerId === lookPointerId) stopEditorLook();
+  });
+  renderer.domElement.addEventListener('pointercancel', stopEditorLook);
+  addEventListener('blur', stopEditorLook);
   renderer.domElement.addEventListener('pointermove', event => {
-    if (!active || !lookPointer) return;
-    const dx = event.clientX - lastLookX, dy = event.clientY - lastLookY; lastLookX = event.clientX; lastLookY = event.clientY;
+    if (!active || !lookPointer || event.pointerId !== lookPointerId) return;
+    const dx = event.clientX - lastLookX, dy = event.clientY - lastLookY;
+    lastLookX = event.clientX;
+    lastLookY = event.clientY;
     const direction = camera.getWorldDirection(new THREE.Vector3());
     flyYaw = Math.atan2(direction.x, -direction.z) - dx * 0.003;
     flyPitch = THREE.MathUtils.clamp(Math.asin(THREE.MathUtils.clamp(direction.y, -1, 1)) - dy * 0.003, -1.45, 1.45);
-    camera.rotation.order = 'YXZ'; camera.rotation.set(flyPitch, flyYaw, 0);
+    camera.rotation.order = 'YXZ';
+    camera.rotation.set(flyPitch, flyYaw, 0);
   });
   renderer.domElement.addEventListener('contextmenu', event => { if (active) event.preventDefault(); });
 
