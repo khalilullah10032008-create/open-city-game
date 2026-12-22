@@ -72,15 +72,18 @@ const proceduralHeightAt=(x,z)=>{
   const edge=Math.max(0,Math.min(1,(1-r)/.16));
   let h=-1.4+Math.pow(edge,1.35)*2.1;
   // Broad, buildable central valley with a gradual transition into the hills.
-  if(Math.abs(x)<275&&Math.abs(z)<275&&!(x>105&&x<310&&z>-190&&z<205))return 0;
+  if(Math.abs(x)<185&&Math.abs(z)<185)return 0;
   const mountainZone=Math.max(0,Math.min(1,(-z-190)/230));
   const ridge=Math.max(0,1-Math.abs(x+35)/290);
   h+=mountainZone*ridge*(115+18*Math.sin(x*.025)+10*Math.sin(z*.035));
+  // Keep the full Charsadda Chowk city footprint level; terrain rises only beyond it.
+  const cityKeep=THREE.MathUtils.smoothstep(Math.max(Math.abs(x),Math.abs(z)),175,205);
+  h*=cityKeep;
   // Long rolling ridges and smaller natural undulations.
   h+=Math.max(0,Math.min(1,(r-.34)/.35))*((Math.sin(x*.018+z*.012)+Math.sin(z*.026-x*.009))*2.8);
   h+=Math.sin(x*.010+z*.006)*2.2+Math.cos(z*.014-x*.004)*1.6;
   // A rounded eastern hill and a low river corridor.
-  h+=62*Math.exp(-(((x-205)/78)**2+((z-5)/145)**2)*1.45);
+  h+=62*Math.exp(-(((x-300)/88)**2+((z-5)/165)**2)*1.45);
   h-=9*Math.exp(-(((x+285)/62)**2+((z+15)/330)**2)*1.2);
   return h;
 };
