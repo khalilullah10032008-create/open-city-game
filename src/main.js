@@ -66,27 +66,52 @@ const ocean=new THREE.Mesh(new THREE.PlaneGeometry(2200,2200),new THREE.MeshStan
 ocean.rotation.x=-Math.PI/2;ocean.position.y=-1.35;ocean.receiveShadow=false;scene.add(ocean);
 // Shared island height function is used by terrain, forests and desert props.
 const islandWidth=1100,islandDepth=900;
-const heightAt=(x,z)=>{
+let islandTerrainMesh=null;
+const proceduralHeightAt=(x,z)=>{
   const nx=x/(islandWidth*.5),nz=z/(islandDepth*.5),r=Math.sqrt(nx*nx+nz*nz);
   const edge=Math.max(0,Math.min(1,(1-r)/.16));
   let h=-1.4+Math.pow(edge,1.35)*2.1;
-  if(Math.abs(x)<275&&Math.abs(z)<275&&!(x>105&&x<310&&z> -190&&z<205))return 0;
+  // Broad, buildable central valley with a gradual transition into the hills.
+  if(Math.abs(x)<275&&Math.abs(z)<275&&!(x>105&&x<310&&z>-190&&z<205))return 0;
   const mountainZone=Math.max(0,Math.min(1,(-z-190)/230));
   const ridge=Math.max(0,1-Math.abs(x+35)/290);
   h+=mountainZone*ridge*(115+18*Math.sin(x*.025)+10*Math.sin(z*.035));
+  // Long rolling ridges and smaller natural undulations.
   h+=Math.max(0,Math.min(1,(r-.34)/.35))*((Math.sin(x*.018+z*.012)+Math.sin(z*.026-x*.009))*2.8);
-  // Clearly defined test mountain: a steep ridge and valley east of town.
-  const hill=Math.exp(-(((x-205)/78)**2+((z-5)/145)**2)*1.45);
-  h+=62*hill;
+  h+=Math.sin(x*.010+z*.006)*2.2+Math.cos(z*.014-x*.004)*1.6;
+  // A rounded eastern hill and a low river corridor.
+  h+=62*Math.exp(-(((x-205)/78)**2+((z-5)/145)**2)*1.45);
+  h-=9*Math.exp(-(((x+285)/62)**2+((z+15)/330)**2)*1.2);
   return h;
 };
-// One continuous low-poly terrain mesh keeps the world lightweight.
+// Gameplay samples the same editable terrain mesh used by the World Editor.
+// This keeps player and vehicle ground contact synchronized after sculpting.
+const heightAt=(x,z)=>{
+  const terrain=islandTerrainMesh;
+  if(!terrain)return proceduralHeightAt(x,z);
+  const segments=terrain.userData.editorTerrainSegments||320;
+  const width=terrain.userData.editorTerrainSize?.[0]||islandWidth;
+  const depth=terrain.userData.editorTerrainSize?.[1]||islandDepth;
+  const lx=x-terrain.position.x,lz=z-terrain.position.z;
+  if(lx< -width/2||lx>width/2||lz< -depth/2||lz>depth/2)return proceduralHeightAt(x,z);
+  const attr=terrain.geometry.attributes.position;
+  const fx=THREE.MathUtils.clamp((lx/width+.5)*segments,0,segments);
+  const fz=THREE.MathUtils.clamp((lz/depth+.5)*segments,0,segments);
+  const x0=Math.floor(fx),z0=Math.floor(fz),x1=Math.min(segments,x0+1),z1=Math.min(segments,z0+1);
+  const tx=fx-x0,tz=fz-z0,row=segments+1;
+  const y00=attr.getY(z0*row+x0),y10=attr.getY(z0*row+x1);
+  const y01=attr.getY(z1*row+x0),y11=attr.getY(z1*row+x1);
+  const a=THREE.MathUtils.lerp(y00,y10,tx),b=THREE.MathUtils.lerp(y01,y11,tx);
+  return THREE.MathUtils.lerp(a,b,tz)+terrain.position.y;
+};
+// One continuous, high-detail sculptable terrain mesh.
+// 320 x 320 segments gives 205,000+ vertices and over 200,000 small triangles.
 {
-  const width=islandWidth,depth=islandDepth,cols=140,rows=116,positions=[],colors=[],indices=[];
+  const width=islandWidth,depth=islandDepth,segments=320,positions=[],colors=[],indices=[];
   const green=new THREE.Color(0x55794a),deepGreen=new THREE.Color(0x365b3b),sand=new THREE.Color(0xc9a66c),beach=new THREE.Color(0xd9c18b),rock=new THREE.Color(0x777b78),snow=new THREE.Color(0xe8edf0);
-  for(let iz=0;iz<=rows;iz++)for(let ix=0;ix<=cols;ix++){
-    const x=(ix/cols-.5)*width,z=(iz/rows-.5)*depth,nx=x/(width*.5),nz=z/(depth*.5),r=Math.sqrt(nx*nx+nz*nz);
-    const y=heightAt(x,z);
+  for(let iz=0;iz<=segments;iz++)for(let ix=0;ix<=segments;ix++){
+    const x=(ix/segments-.5)*width,z=(iz/segments-.5)*depth,nx=x/(width*.5),nz=z/(depth*.5),r=Math.sqrt(nx*nx+nz*nz);
+    const y=proceduralHeightAt(x,z);
     positions.push(x,y,z);
     let c=green.clone();
     if(r>.84)c=beach.clone();
@@ -95,10 +120,25 @@ const heightAt=(x,z)=>{
     if(x< -180&&z> -250&&z<250)c=deepGreen.clone();
     const variation=.94+.06*Math.sin(x*.07)*Math.cos(z*.055);
     c.multiplyScalar(variation);colors.push(c.r,c.g,c.b);
-    if(ix<cols&&iz<rows){const a=iz*(cols+1)+ix,b=a+1,d=a+cols+1,e=d+1;indices.push(a,d,b,b,d,e);}
+    if(ix<segments&&iz<segments){const a=iz*(segments+1)+ix,b=a+1,d=a+segments+1,e=d+1;indices.push(a,d,b,b,d,e);}
   }
-  const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));geo.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));geo.setIndex(indices);geo.computeVertexNormals();
-  const terrain=new THREE.Mesh(geo,new THREE.MeshStandardMaterial({vertexColors:true,roughness:1,flatShading:true}));terrain.position.y=-.08;terrain.receiveShadow=true;scene.add(terrain);
+  const geo=new THREE.BufferGeometry();
+  geo.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
+  geo.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
+  geo.setIndex(indices);geo.computeVertexNormals();geo.computeBoundingBox();geo.computeBoundingSphere();
+  const terrain=new THREE.Mesh(geo,new THREE.MeshStandardMaterial({vertexColors:true,roughness:1,flatShading:false,side:THREE.DoubleSide}));
+  terrain.name='Main Island Terrain';
+  terrain.position.y=-.08;
+  terrain.receiveShadow=true;
+  terrain.userData.editorTerrain=true;
+  terrain.userData.editorTerrainSize=[width,depth];
+  terrain.userData.editorTerrainSegments=segments;
+  terrain.userData.editorKey='main-island-terrain';
+  terrain.userData.editorKind='terrain';
+  terrain.userData.editorProtected=true;
+  terrain.userData.editorCollision=false;
+  scene.add(terrain);
+  islandTerrainMesh=terrain;
 }
 // Snowy mountain peaks and rocky shoulders along the north coast.
 {
