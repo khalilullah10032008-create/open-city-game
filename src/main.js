@@ -1562,12 +1562,43 @@ function animate(){requestAnimationFrame(animate);const dt=Math.min(clock.getDel
   for(const w of v.wheels){if(w.front)w.pivot.rotation.y=steer*limit;(w.rollPivot||w.pivot).rotation[w.rollAxis||'x']-=v.speed*dt/.42;}
   const bx=o.position.x,bz=o.position.z;moveWithCollision(o,-Math.sin(o.rotation.y)*v.speed*dt,-Math.cos(o.rotation.y)*v.speed*dt,1.35);
   if(o.position.x===bx&&o.position.z===bz)v.speed=0;
-  // Ground contact and chassis pitch follow the test-road hillside.
-  const roadY=heightAt(o.position.x,o.position.z)+.52;
-  const slopeY=heightAt(o.position.x,o.position.z-2)-heightAt(o.position.x,o.position.z+2);
-  o.position.y=THREE.MathUtils.damp(o.position.y,roadY,12,dt);
-  o.rotation.x=THREE.MathUtils.damp(o.rotation.x,Math.atan2(slopeY,4),9,dt);
-  player.position.copy(o.position);player.position.y-=.48;player.rotation.y=o.rotation.y;player.visible=true;player.scale.set(.78,.68,.78);legs[0].rotation.x=1.05;legs[1].rotation.x=1.05;lowerLegs[0].rotation.x=-1.05;lowerLegs[1].rotation.x=-1.05;arms[0].rotation.x=1.05;arms[1].rotation.x=1.05;lowerArms[0].rotation.x=-.9;lowerArms[1].rotation.x=-.9;
+  // Four-wheel terrain contact: sample under each corner, then tilt the chassis
+  // to the actual local ground plane (pitch AND roll), not just the centre slope.
+  const yaw=o.rotation.y,forwardX=-Math.sin(yaw),forwardZ=-Math.cos(yaw),rightX=Math.cos(yaw),rightZ=-Math.sin(yaw);
+  const halfWheelbase=v.id==='goblin'?1.55:1.48,halfTrack=v.id==='goblin'?.92:.82;
+  const sample=(longitudinal,lateral)=>heightAt(
+    o.position.x+forwardX*longitudinal+rightX*lateral,
+    o.position.z+forwardZ*longitudinal+rightZ*lateral
+  );
+  const frontLeft=sample(halfWheelbase,-halfTrack),frontRight=sample(halfWheelbase,halfTrack);
+  const rearLeft=sample(-halfWheelbase,-halfTrack),rearRight=sample(-halfWheelbase,halfTrack);
+  const groundCentre=(frontLeft+frontRight+rearLeft+rearRight)*.25;
+  const frontMean=(frontLeft+frontRight)*.5,rearMean=(rearLeft+rearRight)*.5;
+  const leftMean=(frontLeft+rearLeft)*.5,rightMean=(frontRight+rearRight)*.5;
+  const targetPitch=Math.atan2(frontMean-rearMean,halfWheelbase*2);
+  const targetRoll=Math.atan2(rightMean-leftMean,halfTrack*2);
+  const rideHeight=v.id==='goblin'?.58:.54;
+  o.position.y=THREE.MathUtils.damp(o.position.y,groundCentre+rideHeight,14,dt);
+  o.rotation.x=THREE.MathUtils.damp(o.rotation.x,targetPitch,10,dt);
+  o.rotation.z=THREE.MathUtils.damp(o.rotation.z,-targetRoll,10,dt);
+  // Seat Remy on the left-hand driver seat, inside the cabin. Keep the avatar
+  // smaller than the standing model and bend the thighs/knees so feet stay in.
+  const seatOffset=new THREE.Vector3(-.34,.24,.02).applyAxisAngle(new THREE.Vector3(0,1,0),yaw);
+  player.position.set(o.position.x+seatOffset.x,o.position.y+seatOffset.y,o.position.z+seatOffset.z);
+  player.rotation.set(o.rotation.x,yaw,o.rotation.z,'YXZ');
+  player.visible=true;player.scale.set(.52,.52,.52);
+  const setSeatBone=(bone,axis,angle)=>{
+    if(!bone)return;
+    const rest=[...khalilRestRotations.entries()].find(([,value])=>value&&bone.quaternion.equals(value));
+    if(rest)bone.quaternion.copy(rest[1]);
+    bone.rotation[axis]+=angle;
+  };
+  setSeatBone(khalilBones.leftUpLeg,'x',1.18);
+  setSeatBone(khalilBones.rightUpLeg,'x',1.18);
+  setSeatBone(khalilBones.leftLeg,'x',-1.35);
+  setSeatBone(khalilBones.rightLeg,'x',-1.35);
+  setSeatBone(khalilBones.leftArm,'x',-.48);
+  setSeatBone(khalilBones.rightArm,'x',-.48);
  }
  else{player.visible=true;player.scale.set(1,1,1);const move=new THREE.Vector3((keys.KeyD?1:0)-(keys.KeyA?1:0),0,(keys.KeyS?1:0)-(keys.KeyW?1:0));playerMoving=move.lengthSq()>0;if(playerMoving){move.normalize().applyAxisAngle(new THREE.Vector3(0,1,0),camYaw);const velocity=keys.ShiftLeft?8.5:4.7;const step=move.clone().multiplyScalar(velocity*dt);moveWithCollision(player,step.x,step.z,.48);heading=Math.atan2(-move.x,-move.z);player.rotation.y=THREE.MathUtils.damp(player.rotation.y,heading,12,dt);}const isRunning=playerMoving&&keys.ShiftLeft;const gait=isRunning?13:8;walkPhase+=dt*gait*(playerMoving?1:0);idlePhase+=dt;const swing=playerMoving?Math.sin(walkPhase)*(isRunning?.86:.62):0;const airborne=player.position.y>.02;const locomotionState=airborne?'jump':(isRunning?'run':(playerMoving?'walk':'idle'));playPlayerAnimation(locomotionState);if(playerActions[locomotionState]||(locomotionState==='run'&&playerActions.walk))animateKhalilSkeleton(dt,locomotionState,walkPhase,idlePhase,true);else animateKhalilSkeleton(dt,locomotionState,walkPhase,idlePhase);const reloadDuration=weaponData[weaponIndex].reload*1000;const reloadProgress=reloading?THREE.MathUtils.clamp(1-(reloadEnds-performance.now())/reloadDuration,0,1):0;const reloadMotion=reloading?Math.sin(reloadProgress*Math.PI):0;const idleSway=Math.sin(idlePhase*1.7)*.025;const smoothJoint=(joint,value)=>{joint.rotation.x=THREE.MathUtils.damp(joint.rotation.x,value,15,dt);};smoothJoint(legs[0],airborne?-.42:swing);smoothJoint(legs[1],airborne?-.42:-swing);smoothJoint(lowerLegs[0],airborne?1.05:Math.max(0,-swing)*.85);smoothJoint(lowerLegs[1],airborne?1.05:Math.max(0,swing)*.85);smoothJoint(arms[0],airborne?-.95:(playerMoving?-swing*.82:idleSway)+reloadMotion*.62);smoothJoint(arms[1],airborne?-.95:.28+(playerMoving?swing*.14:idleSway*.5)-reloadMotion*.18);smoothJoint(lowerArms[0],airborne?-.25:-reloadMotion*1.05);smoothJoint(lowerArms[1],airborne?-.25:-.34+reloadMotion*.42);player.userData.jumpVelocity=(player.userData.jumpVelocity||0)-22*dt;const groundY=heightAt(player.position.x,player.position.z);player.position.y=Math.max(groundY,player.position.y+player.userData.jumpVelocity*dt);if(player.position.y<=groundY+.001){player.userData.jumpVelocity=0;player.userData.jumpForwardVelocity=0;}else if(player.userData.jumpForwardVelocity){const jumpStep=player.userData.jumpForwardVelocity*dt;moveWithCollision(player,-Math.sin(player.rotation.y)*jumpStep,-Math.cos(player.rotation.y)*jumpStep,.48);player.userData.jumpForwardVelocity*=Math.exp(-1.5*dt);}torso.rotation.z=playerMoving?Math.sin(walkPhase)*.025:Math.sin(idlePhase*1.7)*.008;torso.rotation.x=airborne?-.12:(isRunning?.1:0)+Math.sin(idlePhase*2.1)*.012;torso.position.y=1.42+Math.sin(idlePhase*2.1)*.018+(playerMoving?Math.abs(swing)*.018:0);headGroup.rotation.x=airborne?.08:Math.sin(idlePhase*2.1)*.008;headGroup.rotation.y=THREE.MathUtils.damp(headGroup.rotation.y,0,5,dt);}
  // Resolve impacts with separation and momentum, so struck actors move instead of freezing.
