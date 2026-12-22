@@ -377,7 +377,7 @@ export function createWorldEditor(scene, camera, renderer, notify = () => {}) {
     if (!data || ![2, 3].includes(data.version)) throw new Error('Unsupported world file. Please export a fresh OPEN CITY world file.');
     assignKeys();
     const byKey = new Map(scene.children.map(root => [root.userData.editorKey, root]));
-    const nextDeleted = new Set(data.deleted || []);
+    const nextDeleted = new Set((data.deleted || []).filter(key => !byKey.get(key)?.userData.editorProtected));
     for (const [key, object] of deletedObjects) {
       if (!nextDeleted.has(key)) { scene.add(object); deletedObjects.delete(key); }
     }
@@ -798,6 +798,10 @@ export function createWorldEditor(scene, camera, renderer, notify = () => {}) {
   $('#we-delete').addEventListener('click', () => {
     if (!selected) {
       setStatus('Select an object first');
+      return;
+    }
+    if (selected.userData.editorProtected) {
+      setStatus('The main island terrain is protected and cannot be deleted');
       return;
     }
     historyMark();
